@@ -8,11 +8,19 @@ Sirasiyla denenir:
 """
 import logging
 import random
+from dataclasses import dataclass
 
 import chess
 import requests
 
 from . import config
+
+
+@dataclass
+class MoveResult:
+    move: chess.Move
+    score: float | None = None  # beyaz bakis acisiyla, piyon cinsinden (bilinmiyorsa None)
+    mate: int | None = None     # beyaz bakis acisiyla mat sayisi (+ beyaz mat eder)
 
 log = logging.getLogger("ghbot.engine")
 
@@ -54,7 +62,17 @@ def _from_book(board: chess.Board) -> chess.Move | None:
     return _legal(board, pick["uci"])
 
 
-def _from_chess_api(board: chess.Board, depth: int, think_ms: int) -> chess.Move | None:
+def _score(cp_pawns, mate) -> tuple[float | None, int | None]:
+    """Beyaz bakis acisiyla puan (piyon cinsinden). Mat varsa +-(100 - hamle sayisi)."""
+    if mate is not None:
+        mate = int(mate)
+        return (100 - abs(mate)) * (1 if mate > 0 else -1), mate
+    if cp_pawns is None:
+        return None, None
+    return float(cp_pawns), None
+
+
+def _from_chess_api(board: chess.Board, depth: int, think_ms: int) -> MoveResult | None:
     payload = {"fen": board.fen(), "depth": depth, "maxThinkingTime": think_ms}
     try:
         r = _session.post(config.ENGINE_URL, json=payload, timeout=config.ENGINE_TIMEOUT)
@@ -66,14 +84,16 @@ def _from_chess_api(board: chess.Board, depth: int, think_ms: int) -> chess.Move
     if isinstance(data, list):  # birden fazla varyant istenirse liste donebilir
         data = data[0] if data else {}
     move = _legal(board, data.get("move") or data.get("lan"))
-    if move:
-        log.info("chess-api: %s (derinlik %s, eval %s)", move.uci(), data.get("depth"), data.get("eval"))
-    else:
+    if not move:
         log.warning("chess-api gecersiz yanit: %s", data)
-    return move
+        return None
+    log.info("chess-api: %s (derinlik %s, eval %s, mat %s)", move.uci(), data.get("depth"),
+             data.get("eval"), data.get("mate"))
+    score, mate = _score(data.get("eval"), data.get("mate"))
+    return MoveResult(move, score, mate)
 
 
-def _from_cloud_eval(board: chess.Board) -> chess.Move | None:
+def _from_cloud_eval(board: chess.Board) -> MoveResult | None:
     try:
         r = _session.get(
             f"{config.LICHESS_URL}/api/cloud-eval",
@@ -83,8 +103,13 @@ def _from_cloud_eval(board: chess.Board) -> chess.Move | None:
         )
         if r.status_code != 200:
             return None
-        pv = r.json()["pvs"][0]["moves"].split()
-        return _legal(board, pv[0])
+        pv = r.json()["pvs"][0]
+        move = _legal(board, pv["moves"].split()[0])
+        if not move:
+            return None
+        cp = pv.get("cp")
+        score, mate = _score(cp / 100 if cp is not None else None, pv.get("mate"))
+        return MoveResult(move, score, mate)
     except Exception:  # noqa: BLE001
         return None
 
@@ -133,11 +158,11 @@ def _local(board: chess.Board) -> chess.Move:
     return best_move
 
 
-def choose_move(board: chess.Board, my_time_ms: int | None = None) -> chess.Move:
-    """Verilen pozisyon icin en iyi hamleyi dondurur."""
+def choose_move(board: chess.Board, my_time_ms: int | None = None) -> MoveResult:
+    """Verilen pozisyon icin en iyi hamleyi (ve biliniyorsa puanini) dondurur."""
     legal = list(board.legal_moves)
     if len(legal) == 1:
-        return legal[0]
+        return MoveResult(legal[0])
 
     low_time = my_time_ms is not None and my_time_ms < 15_000
     very_low = my_time_ms is not None and my_time_ms < 4_000
@@ -146,7 +171,7 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None) -> chess.Move
         move = _from_book(board)
         if move:
             log.info("Acilis kitabi: %s", move.uci())
-            return move
+            return MoveResult(move)
 
     depth = config.ENGINE_DEPTH
     if very_low:
@@ -154,13 +179,13 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None) -> chess.Move
     elif low_time:
         depth = min(depth, 14)
 
-    move = _from_chess_api(board, depth, config.ENGINE_THINK_MS)
-    if move:
-        return move
+    result = _from_chess_api(board, depth, config.ENGINE_THINK_MS)
+    if result:
+        return result
 
-    move = _from_cloud_eval(board)
-    if move:
-        log.info("Lichess cloud-eval: %s", move.uci())
-        return move
+    result = _from_cloud_eval(board)
+    if result:
+        log.info("Lichess cloud-eval: %s", result.move.uci())
+        return result
 
-    return _local(board)
+    return MoveResult(_local(board))

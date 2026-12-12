@@ -13,6 +13,14 @@ Her hamlede sırayla şunları dener:
 
 Standart satranç ve özel pozisyon oyunlarını kabul eder. Bullet, blitz, rapid ve classical tempolarda oynar, aynı anda en fazla 2 oyun açar. Bunların hepsi ayarlardan değiştirilebilir.
 
+## Sohbet ve teklifler
+
+- **Oyun başı / sonu:** Rastgele esprili bir selam atar. Oyun sonunda kazanma, kaybetme, beraberlik veya iptale göre ayrı bir mesaj yazar.
+- **Hamle yorumları:** Pozisyonun puanı bir hamlede 2 piyon değerinden fazla değişirse rakibin hatasına, iyi hamlesine ya da kendi hatasına yorum yapar. Fedakârlık yaptığında övünür, zorlayıcı mat bulduğunda duyurur. Sohbeti boğmamak için oyunda en fazla 4 yorum yapar ve iki yorum arasında en az 5 hamle bekler.
+- **Beraberlik ve geri alma:** Rakip beraberlik ya da hamle geri alma teklif ederse önce sohbete bir şey yazar, sonra kabul eder.
+
+Tüm mesajlar `ghbot/messages.py` dosyasında; istediğiniz gibi değiştirebilirsiniz.
+
 ## 1. Lichess bot hesabı oluşturma
 
 1. Lichess'te **yeni ve hiç oyun oynanmamış** bir hesap açın (ör. `GaziHamle`).

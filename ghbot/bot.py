@@ -1,6 +1,7 @@
 """GHBot - Lichess bot ana dongusu."""
 import json
 import logging
+import random
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -61,6 +62,39 @@ class Lichess:
     def chat(self, gid, text, room="player"):
         return self.post(f"/api/bot/game/{gid}/chat", data={"room": room, "text": text})
 
+    def draw(self, gid, accept=True):
+        return self.post(f"/api/bot/game/{gid}/draw/{'yes' if accept else 'no'}")
+
+    def takeback(self, gid, accept=True):
+        return self.post(f"/api/bot/game/{gid}/takeback/{'yes' if accept else 'no'}")
+
+
+# Hamle yorumlari icin ayarlar
+SWING = 2.0            # puan bu kadar piyon degisirse hamle "iyi/kotu" sayilir
+DECIDED = 5.0          # oyun zaten bu kadar tek tarafliysa yorum yapma
+MAX_COMMENTS = 4       # oyun basina en fazla yorum
+COMMENT_GAP = 5        # iki yorum arasinda en az kac bot hamlesi
+PIECE_VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
+
+
+def is_sacrifice(board: chess.Board, move: chess.Move) -> bool:
+    """Hamle, alinabilecek bir tasi bilerek birakiyor mu (fedakarlik)?"""
+    piece = board.piece_at(move.from_square)
+    if piece is None or piece.piece_type in (chess.PAWN, chess.KING):
+        return False
+    captured = board.piece_at(move.to_square)
+    gain = PIECE_VAL[captured.piece_type] if captured else 0
+    if PIECE_VAL[piece.piece_type] - gain < 2:
+        return False
+    after = board.copy(stack=False)
+    after.push(move)
+    attackers = after.attackers(not piece.color, move.to_square)
+    if not attackers:
+        return False
+    defenders = after.attackers(piece.color, move.to_square)
+    cheapest = min(PIECE_VAL[after.piece_at(sq).piece_type] or 99 for sq in attackers)
+    return not defenders or cheapest < PIECE_VAL[piece.piece_type]
+
 
 class Game(threading.Thread):
     def __init__(self, api: Lichess, game_id: str, my_id: str, on_end):
@@ -69,6 +103,15 @@ class Game(threading.Thread):
         self.initial_fen = chess.STARTING_FEN
         self.is_white = True
         self.greeted = False
+        # hamle yorumlari
+        self.prev_score = None      # bir onceki bot hamlesindeki puan (bot bakis acisiyla)
+        self.my_turns = 0
+        self.comments = 0
+        self.last_comment_turn = -100
+        self.mate_announced = False
+        # teklifler
+        self.draw_answered = False
+        self.takeback_answered = False
 
     def run(self):
         try:
@@ -110,12 +153,82 @@ class Game(threading.Thread):
         i_won = (winner == "white") == self.is_white
         return messages.pick(messages.WIN if i_won else messages.LOSS)
 
+    def say(self, options):
+        self.api.chat(self.game_id, messages.pick(options))
+
+    def handle_offers(self, state) -> bool:
+        """Rakibin beraberlik / geri alma tekliflerini once sohbete yazip kabul eder.
+        Bir teklif kabul edildiyse True doner (bu durumda hamle yapilmaz)."""
+        opp = "b" if self.is_white else "w"
+
+        if state.get(f"{opp}draw"):
+            if not self.draw_answered:
+                self.draw_answered = True
+                log.info("[%s] Beraberlik teklifi kabul ediliyor", self.game_id)
+                self.say(messages.DRAW_OFFER)
+                r = self.api.draw(self.game_id, True)
+                return r is not None and r.status_code == 200
+        else:
+            self.draw_answered = False
+
+        if state.get(f"{opp}takeback"):
+            if not self.takeback_answered:
+                self.takeback_answered = True
+                log.info("[%s] Geri alma teklifi kabul ediliyor", self.game_id)
+                self.say(messages.TAKEBACK_OFFER)
+                r = self.api.takeback(self.game_id, True)
+                if r is not None and r.status_code == 200:
+                    self.prev_score = None  # pozisyon degisecek, eski puan gecersiz
+                    return True
+        else:
+            self.takeback_answered = False
+        return False
+
+    def comment(self, board: chess.Board, result) -> None:
+        """Puan degisimine gore hamleler hakkinda sohbete yorum yazar."""
+        self.my_turns += 1
+        if result.score is None:
+            self.prev_score = None
+            return
+        sign = 1 if self.is_white else -1
+        score = result.score * sign
+        mate = result.mate * sign if result.mate is not None else None
+        prev, self.prev_score = self.prev_score, score
+
+        # Zorlayici mat bulduysak bir kere duyur (yorum sinirina takilmaz)
+        if mate is not None and mate > 0 and not self.mate_announced:
+            self.mate_announced = True
+            self.say(messages.MATE_FOUND)
+            return
+
+        if self.comments >= MAX_COMMENTS or self.my_turns - self.last_comment_turn < COMMENT_GAP:
+            return
+
+        options = None
+        if prev is not None and abs(prev) < DECIDED:
+            delta = score - prev
+            if delta >= SWING:
+                options = messages.OPP_BLUNDER
+            elif delta <= -SWING:
+                # Beklenmedik dusus: ya rakip cok iyi oynadi ya bizim onceki hamlemiz kotuydu
+                options = random.choice([messages.OPP_GOOD, messages.MY_BAD])
+        if options is None and score >= 1.0 and is_sacrifice(board, result.move):
+            options = messages.MY_GOOD
+
+        if options:
+            self.comments += 1
+            self.last_comment_turn = self.my_turns
+            self.say(options)
+
     def on_state(self, state) -> bool:
         status = state.get("status", "started")
         if status not in ("created", "started"):
             log.info("[%s] Oyun bitti: %s, kazanan: %s", self.game_id, status, state.get("winner", "-"))
             self.api.chat(self.game_id, config.GOODBYE or self.goodbye(status, state.get("winner")))
             return False
+
+        if self.handle_offers(state):
+            return True
 
         board = chess.Board(self.initial_fen)
         for uci in state.get("moves", "").split():
@@ -125,11 +238,16 @@ class Game(threading.Thread):
             return True
 
         my_time = state.get("wtime" if self.is_white else "btime")
-        move = choose_move(board, my_time)
-        r = self.api.move(self.game_id, move.uci())
+        result = choose_move(board, my_time)
+        r = self.api.move(self.game_id, result.move.uci())
         if r is None or r.status_code != 200:
-            log.error("[%s] Hamle gonderilemedi %s: %s", self.game_id, move.uci(),
+            log.error("[%s] Hamle gonderilemedi %s: %s", self.game_id, result.move.uci(),
                       None if r is None else r.text)
+            return True
+        try:
+            self.comment(board, result)
+        except Exception as e:  # noqa: BLE001 - yorum hatasi oyunu bozmasin
+            log.debug("Yorum hatasi: %s", e)
         return True
 
 
