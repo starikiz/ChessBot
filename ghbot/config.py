@@ -34,7 +34,8 @@ ACCEPT_CASUAL = _bool("ACCEPT_CASUAL", True)
 ACCEPT_BOTS = _bool("ACCEPT_BOTS", True)
 USE_BOOK = _bool("USE_BOOK", True)
 
-GREETING = os.getenv("GREETING", "Merhaba! Ben GHBot. Iyi oyunlar!")
-GOODBYE = os.getenv("GOODBYE", "Oyun icin tesekkurler!")
+# Bos birakilirsa ghbot/messages.py icinden rastgele esprili mesaj secilir
+GREETING = os.getenv("GREETING", "")
+GOODBYE = os.getenv("GOODBYE", "")
 
 PORT = _int("PORT", 8080)

@@ -1,4 +1,4 @@
-# GHBot ♟️
+# GaziHamle ♟️
 
 Lichess'te oynayan bir satranç botu. Hamleleri ücretsiz [chess-api.com](https://chess-api.com/) (Stockfish) üzerinden hesaplar, [kerit.cloud](https://kerit.cloud) üzerinde Docker ile çalışır.
 
@@ -15,7 +15,7 @@ Standart satranç ve özel pozisyon oyunlarını kabul eder. Bullet, blitz, rapi
 
 ## 1. Lichess bot hesabı oluşturma
 
-1. Lichess'te **yeni ve hiç oyun oynanmamış** bir hesap açın (ör. `GHBot`).
+1. Lichess'te **yeni ve hiç oyun oynanmamış** bir hesap açın (ör. `GaziHamle`).
 2. Bu hesapla giriş yapıp https://lichess.org/account/oauth/token/create adresinden token oluşturun. **`bot:play`** iznini işaretleyin. Token `lip_...` ile başlar.
 3. Hesabı BOT hesabına çevirin (**geri alınamaz**):
    ```bash
@@ -32,7 +32,7 @@ Standart satranç ve özel pozisyon oyunlarını kabul eder. Bullet, blitz, rapi
 3. Ortam değişkenlerine (Environment Variables) en az şunu ekleyin:
    - `LICHESS_TOKEN` = `lip_...`
 4. Platform bir port isterse `8080` verin. Bot bu portta basit bir sağlık kontrolü (`GHBot OK`) sunar. Platformun verdiği `PORT` değişkeni varsa onu kullanır.
-5. Deploy edin. Loglarda `GHBot calisiyor: GHBot` satırını görünce bot hazırdır.
+5. Deploy edin. Loglarda `Bot calisiyor: GaziHamle` satırını görünce bot hazırdır.
 
 > Bot sürekli açık kalmalıdır. Plan "uyku" moduna geçiyorsa bot davetleri kaçırır. Uygulamayı web değil worker/arka plan servisi olarak çalıştırmak daha iyidir (Docker olmayan platformlar için `Procfile` de var).
 
@@ -56,7 +56,7 @@ python -m ghbot.bot
 | `ACCEPT_RATED` / `ACCEPT_CASUAL` | `true` | Puanlı / puansız davetler |
 | `ACCEPT_BOTS` | `true` | Diğer botlardan davet |
 | `USE_BOOK` | `true` | Açılış kitabı |
-| `GREETING` / `GOODBYE` | Türkçe mesaj | Oyun başı/sonu sohbet mesajı |
+| `GREETING` / `GOODBYE` | boş | Sabit oyun başı/sonu mesajı. Boşsa `ghbot/messages.py`'den rastgele esprili mesaj seçilir (kazanma/kaybetme/beraberliğe göre) |
 | `PORT` | `8080` | Sağlık kontrolü portu |
 
 Örnek dosya: `.env.example`

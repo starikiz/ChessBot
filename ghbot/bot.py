@@ -10,6 +10,7 @@ import requests
 
 from . import config
 from .engine import choose_move
+from . import messages
 
 log = logging.getLogger("ghbot")
 
@@ -92,20 +93,28 @@ class Game(threading.Thread):
             opp = event["black" if self.is_white else "white"]
             log.info("[%s] Oyun basladi: %s ile, ben %s", self.game_id,
                      opp.get("name") or opp.get("id") or "AI", "beyaz" if self.is_white else "siyah")
-            if not self.greeted and config.GREETING:
-                self.api.chat(self.game_id, config.GREETING)
+            # Bot yeniden baslarsa devam eden oyunda tekrar selam vermesin
+            if not self.greeted and len(event["state"].get("moves", "").split()) < 2:
+                self.api.chat(self.game_id, config.GREETING or messages.pick(messages.GREETINGS))
                 self.greeted = True
             return self.on_state(event["state"])
         if t == "gameState":
             return self.on_state(event)
         return True
 
+    def goodbye(self, status, winner) -> str:
+        if status == "aborted":
+            return messages.pick(messages.ABORTED)
+        if not winner:
+            return messages.pick(messages.DRAW)
+        i_won = (winner == "white") == self.is_white
+        return messages.pick(messages.WIN if i_won else messages.LOSS)
+
     def on_state(self, state) -> bool:
         status = state.get("status", "started")
         if status not in ("created", "started"):
             log.info("[%s] Oyun bitti: %s, kazanan: %s", self.game_id, status, state.get("winner", "-"))
-            if config.GOODBYE:
-                self.api.chat(self.game_id, config.GOODBYE)
+            self.api.chat(self.game_id, config.GOODBYE or self.goodbye(status, state.get("winner")))
             return False
 
         board = chess.Board(self.initial_fen)
@@ -183,7 +192,7 @@ class Bot:
             self.api.accept(cid)
 
     def run(self):
-        log.info("GHBot calisiyor: %s", self.username)
+        log.info("Bot calisiyor: %s", self.username)
         while True:
             try:
                 for event in self.api.stream("/api/stream/event"):
