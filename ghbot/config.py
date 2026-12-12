@@ -24,6 +24,11 @@ ENGINE_DEPTH = min(_int("ENGINE_DEPTH", 18), 18)
 ENGINE_THINK_MS = min(_int("ENGINE_THINK_MS", 100), 100)
 ENGINE_TIMEOUT = _int("ENGINE_TIMEOUT", 10)
 
+# stockfish.online (chess-api.com calismazsa yedek; derinlik en fazla 15)
+USE_SFO = _bool("USE_SFO", True)
+SFO_URL = os.getenv("SFO_URL", "https://stockfish.online/api/s/v2.php")
+SFO_DEPTH = max(1, min(_int("SFO_DEPTH", 15), 15))
+
 MAX_GAMES = max(1, _int("MAX_GAMES", 2))
 ALLOWED_SPEEDS = {
     s.strip() for s in os.getenv("ALLOWED_SPEEDS", "bullet,blitz,rapid,classical").split(",") if s.strip()

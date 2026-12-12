@@ -1,6 +1,6 @@
 # GaziHamle ♟️
 
-Lichess'te oynayan bir satranç botu. Hamleleri ücretsiz [chess-api.com](https://chess-api.com/) (Stockfish) üzerinden hesaplar, [kerit.cloud](https://kerit.cloud) üzerinde Docker ile çalışır.
+Lichess'te oynayan bir satranç botu. Hamleleri ücretsiz [chess-api.com](https://chess-api.com/) ve [stockfish.online](https://stockfish.online/) (Stockfish) üzerinden hesaplar, [kerit.cloud](https://kerit.cloud) üzerinde Docker ile çalışır.
 
 ## Nasıl oynar?
 
@@ -8,8 +8,9 @@ Her hamlede sırayla şunları dener:
 
 1. **Açılış kitabı**: İlk 16 yarım hamlede Lichess usta oyunları veritabanından popüler hamleler seçer.
 2. **chess-api.com**: Stockfish, derinlik 18 (ücretsiz sürümün sınırı, yaklaşık 2750 ELO). Süre azalınca derinliği otomatik düşürür.
-3. **Lichess bulut analizi**: chess-api yanıt vermezse kullanılır.
-4. **Yerel yedek motor**: Hiçbir servis çalışmazsa, süre bitip oyunu kaybetmemek için basit bir hamle seçer.
+3. **stockfish.online**: chess-api yanıt vermezse kullanılır. Stockfish, derinlik en fazla 15. Çok sık istek gelince geçici olarak engelliyor; bu olursa bot onu 60 saniye kullanmıyor.
+4. **Lichess bulut analizi**: İki Stockfish servisi de yanıt vermezse kullanılır.
+5. **Yerel yedek motor**: Hiçbir servis çalışmazsa, süre bitip oyunu kaybetmemek için basit bir hamle seçer.
 
 Standart satranç ve özel pozisyon oyunlarını kabul eder. Bullet, blitz, rapid ve classical tempolarda oynar, aynı anda en fazla 2 oyun açar. Bunların hepsi ayarlardan değiştirilebilir.
 
@@ -59,6 +60,8 @@ python -m ghbot.bot
 | `LICHESS_TOKEN` | **zorunlu** | Bot hesabının token'ı |
 | `ENGINE_DEPTH` | `18` | chess-api derinliği (ücretsiz en fazla 18) |
 | `ENGINE_THINK_MS` | `100` | chess-api düşünme süresi, ms (ücretsiz en fazla 100) |
+| `USE_SFO` | `true` | stockfish.online'ı yedek olarak kullan |
+| `SFO_DEPTH` | `15` | stockfish.online derinliği (en fazla 15) |
 | `MAX_GAMES` | `2` | Aynı anda en fazla kaç oyun |
 | `ALLOWED_SPEEDS` | `bullet,blitz,rapid,classical` | Kabul edilen tempolar |
 | `ACCEPT_RATED` / `ACCEPT_CASUAL` | `true` | Puanlı / puansız davetler |

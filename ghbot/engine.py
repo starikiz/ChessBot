@@ -3,11 +3,13 @@
 Sirasiyla denenir:
   1. Lichess acilis veritabani (masters) - acilista hizli ve guclu hamleler
   2. chess-api.com (Stockfish, ucretsiz)
-  3. Lichess bulut analizi (cloud-eval)
-  4. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
+  3. stockfish.online (Stockfish, ucretsiz, derinlik en fazla 15)
+  4. Lichess bulut analizi (cloud-eval)
+  5. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
 """
 import logging
 import random
+import time
 from dataclasses import dataclass
 
 import chess
@@ -90,6 +92,40 @@ def _from_chess_api(board: chess.Board, depth: int, think_ms: int) -> MoveResult
     log.info("chess-api: %s (derinlik %s, eval %s, mat %s)", move.uci(), data.get("depth"),
              data.get("eval"), data.get("mate"))
     score, mate = _score(data.get("eval"), data.get("mate"))
+    return MoveResult(move, score, mate)
+
+
+_sfo_blocked_until = 0.0
+
+
+def _from_stockfish_online(board: chess.Board, depth: int) -> MoveResult | None:
+    global _sfo_blocked_until
+    if not config.USE_SFO or time.monotonic() < _sfo_blocked_until:
+        return None
+    try:
+        r = _session.get(config.SFO_URL, params={"fen": board.fen(), "depth": depth},
+                         timeout=config.ENGINE_TIMEOUT)
+        if r.status_code == 429:
+            log.warning("stockfish.online hiz siniri (429), 60 sn kullanilmayacak")
+            _sfo_blocked_until = time.monotonic() + 60
+            return None
+        r.raise_for_status()
+        data = r.json()
+    except Exception as e:  # noqa: BLE001
+        log.warning("stockfish.online hatasi: %s", e)
+        return None
+    if not data.get("success"):
+        log.warning("stockfish.online hata dondurdu: %s", data.get("error") or data.get("data"))
+        return None
+    # "bestmove e2e4 ponder e7e5"
+    parts = (data.get("bestmove") or "").split()
+    move = _legal(board, parts[1] if len(parts) > 1 else None)
+    if not move:
+        log.warning("stockfish.online gecersiz yanit: %s", data)
+        return None
+    log.info("stockfish.online: %s (derinlik %s, eval %s, mat %s)", move.uci(), depth,
+             data.get("evaluation"), data.get("mate"))
+    score, mate = _score(data.get("evaluation"), data.get("mate"))
     return MoveResult(move, score, mate)
 
 
@@ -180,6 +216,10 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None) -> MoveResult
         depth = min(depth, 14)
 
     result = _from_chess_api(board, depth, config.ENGINE_THINK_MS)
+    if result:
+        return result
+
+    result = _from_stockfish_online(board, min(depth, config.SFO_DEPTH))
     if result:
         return result
 
