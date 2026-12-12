@@ -5,4 +5,4 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY ghbot ./ghbot
 EXPOSE 8080
-CMD ["python", "-m", "ghbot.bot"]
+CMD ["python", "main.py"]

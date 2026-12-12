@@ -1,1 +1,1 @@
-worker: python -m ghbot.bot
+worker: python main.py

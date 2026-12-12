@@ -36,14 +36,18 @@ Tüm mesajlar `ghbot/messages.py` dosyasında; istediğiniz gibi değiştirebili
 
 ## 2. kerit.cloud'a kurulum
 
-1. kerit.cloud'da yeni bir uygulama/servis oluşturun ve bu GitHub deposunu bağlayın.
-2. Derleme yöntemi olarak **Dockerfile** seçin (depo kökünde hazır).
-3. Ortam değişkenlerine (Environment Variables) en az şunu ekleyin:
-   - `LICHESS_TOKEN` = `lip_...`
-4. Platform bir port isterse `8080` verin. Bot bu portta basit bir sağlık kontrolü (`GHBot OK`) sunar. Platformun verdiği `PORT` değişkeni varsa onu kullanır.
-5. Deploy edin. Loglarda `Bot calisiyor: GaziHamle` satırını görünce bot hazırdır.
+Kerit Cloud ücretsiz planı: 256 MB RAM, 2 GB disk, uyku modu yok. Bot yaklaşık 40-60 MB RAM kullanır, rahat sığar.
 
-> Bot sürekli açık kalmalıdır. Plan "uyku" moduna geçiyorsa bot davetleri kaçırır. Uygulamayı web değil worker/arka plan servisi olarak çalıştırmak daha iyidir (Docker olmayan platformlar için `Procfile` de var).
+**A) Panelden dosya yükleyerek (Python sunucusu):**
+1. Sunucu türü olarak **Python** seçin.
+2. Depodaki dosyaları yükleyin (ya da panel izin veriyorsa GitHub deposunu bağlayın): `main.py`, `requirements.txt`, `ghbot/` klasörü.
+3. Başlangıç dosyası olarak **`main.py`** seçin. Panel paketleri otomatik kurmuyorsa önce `pip install -r requirements.txt` çalıştırın.
+4. Token'ı verin:
+   - Panelde ortam değişkeni (Environment / Variables) ekleme yeri varsa: `LICHESS_TOKEN` = `lip_...`
+   - Yoksa panelin dosya yöneticisinde `main.py`'nin yanına **`.env`** adlı bir dosya oluşturup içine `LICHESS_TOKEN=lip_...` yazın. Bu dosyayı GitHub'a **yüklemeyin**, depo herkese açık.
+5. Sunucuyu başlatın. Konsolda `Bot calisiyor: GaziHamle` yazısını görünce bot hazırdır.
+
+**B) Docker destekleniyorsa:** Depoyu bağlayıp **Dockerfile** seçin, `LICHESS_TOKEN` ortam değişkenini ekleyin, port sorarsa `8080` verin.
 
 ## 3. Yerelde çalıştırma
 

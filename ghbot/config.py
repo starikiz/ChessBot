@@ -1,5 +1,23 @@
 """Ortam degiskenlerinden ayarlari okur."""
 import os
+from pathlib import Path
+
+
+def _load_env_file() -> None:
+    """Proje klasorundeki .env dosyasini okur (ortam degiskeni eklenemeyen paneller icin).
+    Zaten tanimli ortam degiskenlerinin ustune yazmaz."""
+    path = Path(__file__).resolve().parent.parent / ".env"
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_env_file()
 
 
 def _bool(name: str, default: bool) -> bool:
