@@ -40,7 +40,10 @@ LICHESS_URL = os.getenv("LICHESS_URL", "https://lichess.org").rstrip("/")
 ENGINE_URL = os.getenv("ENGINE_URL", "https://chess-api.com/v1")
 ENGINE_DEPTH = min(_int("ENGINE_DEPTH", 18), 18)
 ENGINE_THINK_MS = min(_int("ENGINE_THINK_MS", 100), 100)
-ENGINE_TIMEOUT = _int("ENGINE_TIMEOUT", 10)
+# Bir motor servisine hamle basina en fazla kac saniye beklenir
+ENGINE_TIMEOUT = _int("ENGINE_TIMEOUT", 4)
+# Cevap vermeyen servis kac saniye devre disi kalir
+ENGINE_COOLDOWN = _int("ENGINE_COOLDOWN", 300)
 
 # stockfish.online (chess-api.com calismazsa yedek; derinlik en fazla 15)
 USE_SFO = _bool("USE_SFO", True)

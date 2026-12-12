@@ -74,14 +74,35 @@ def _score(cp_pawns, mate) -> tuple[float | None, int | None]:
     return float(cp_pawns), None
 
 
-def _from_chess_api(board: chess.Board, depth: int, think_ms: int) -> MoveResult | None:
+class Breaker:
+    """Cevap vermeyen servisi her hamlede beklememek icin bir sure devre disi birakir."""
+
+    def __init__(self, name: str):
+        self.name = name
+        self.until = 0.0
+
+    def available(self) -> bool:
+        return time.monotonic() >= self.until
+
+    def block(self, seconds: int, reason: str) -> None:
+        self.until = time.monotonic() + seconds
+        log.warning("%s %s; %s sn boyunca kullanilmayacak", self.name, reason, seconds)
+
+
+_chess_api = Breaker("chess-api.com")
+_sfo = Breaker("stockfish.online")
+
+
+def _from_chess_api(board: chess.Board, depth: int, think_ms: int, timeout: float) -> MoveResult | None:
+    if not _chess_api.available():
+        return None
     payload = {"fen": board.fen(), "depth": depth, "maxThinkingTime": think_ms}
     try:
-        r = _session.post(config.ENGINE_URL, json=payload, timeout=config.ENGINE_TIMEOUT)
+        r = _session.post(config.ENGINE_URL, json=payload, timeout=timeout)
         r.raise_for_status()
         data = r.json()
     except Exception as e:  # noqa: BLE001
-        log.warning("chess-api.com hatasi: %s", e)
+        _chess_api.block(config.ENGINE_COOLDOWN, f"cevap vermedi ({type(e).__name__})")
         return None
     if isinstance(data, list):  # birden fazla varyant istenirse liste donebilir
         data = data[0] if data else {}
@@ -95,24 +116,18 @@ def _from_chess_api(board: chess.Board, depth: int, think_ms: int) -> MoveResult
     return MoveResult(move, score, mate)
 
 
-_sfo_blocked_until = 0.0
-
-
-def _from_stockfish_online(board: chess.Board, depth: int) -> MoveResult | None:
-    global _sfo_blocked_until
-    if not config.USE_SFO or time.monotonic() < _sfo_blocked_until:
+def _from_stockfish_online(board: chess.Board, depth: int, timeout: float) -> MoveResult | None:
+    if not config.USE_SFO or not _sfo.available():
         return None
     try:
-        r = _session.get(config.SFO_URL, params={"fen": board.fen(), "depth": depth},
-                         timeout=config.ENGINE_TIMEOUT)
+        r = _session.get(config.SFO_URL, params={"fen": board.fen(), "depth": depth}, timeout=timeout)
         if r.status_code == 429:
-            log.warning("stockfish.online hiz siniri (429), 60 sn kullanilmayacak")
-            _sfo_blocked_until = time.monotonic() + 60
+            _sfo.block(60, "hiz siniri (429)")
             return None
         r.raise_for_status()
         data = r.json()
     except Exception as e:  # noqa: BLE001
-        log.warning("stockfish.online hatasi: %s", e)
+        _sfo.block(config.ENGINE_COOLDOWN, f"cevap vermedi ({type(e).__name__})")
         return None
     if not data.get("success"):
         log.warning("stockfish.online hata dondurdu: %s", data.get("error") or data.get("data"))
@@ -215,11 +230,19 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None) -> MoveResult
     elif low_time:
         depth = min(depth, 14)
 
-    result = _from_chess_api(board, depth, config.ENGINE_THINK_MS)
+    # Her servise ayrilan bekleme suresi: kalan surenin en fazla 1/40'i
+    timeout = float(config.ENGINE_TIMEOUT)
+    if my_time_ms is not None:
+        timeout = max(1.0, min(timeout, my_time_ms / 1000 / 40))
+
+    result = _from_chess_api(board, depth, config.ENGINE_THINK_MS, timeout)
     if result:
         return result
 
-    result = _from_stockfish_online(board, min(depth, config.SFO_DEPTH))
+    sfo_depth = min(depth, config.SFO_DEPTH)
+    if low_time:
+        sfo_depth = min(sfo_depth, 10)
+    result = _from_stockfish_online(board, sfo_depth, timeout)
     if result:
         return result
 

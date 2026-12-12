@@ -76,6 +76,8 @@ python -m ghbot.bot
 | `ENGINE_THINK_MS` | `100` | chess-api düşünme süresi, ms (ücretsiz en fazla 100) |
 | `USE_SFO` | `true` | stockfish.online'ı yedek olarak kullan |
 | `SFO_DEPTH` | `15` | stockfish.online derinliği (en fazla 15) |
+| `ENGINE_TIMEOUT` | `4` | Bir motor servisine hamle başına en fazla kaç saniye beklenir (süre azalınca kısalır) |
+| `ENGINE_COOLDOWN` | `300` | Cevap vermeyen servis kaç saniye devre dışı kalır |
 | `MAX_GAMES` | `2` | Aynı anda en fazla kaç oyun |
 | `ALLOWED_SPEEDS` | `bullet,blitz,rapid,classical` | Kabul edilen tempolar |
 | `ACCEPT_RATED` / `ACCEPT_CASUAL` | `true` | Puanlı / puansız davetler |
