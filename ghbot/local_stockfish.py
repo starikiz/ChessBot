@@ -70,14 +70,17 @@ except Exception:  # noqa: BLE001
     atexit.register(shutdown)
 
 
-def think_time(my_time_ms: int | None) -> float:
-    """Hamle basina dusunme suresi (saniye)."""
+def think_time(my_time_ms: int | None, inc_ms: int | None = None) -> float:
+    """Hamle basina dusunme suresi (saniye): kalan surenin 1/40'i + artisin %80'i,
+    en fazla STOCKFISH_MAX_TIME. Kalan sureden asla fazla harcamaz."""
     if my_time_ms is None:
         return config.STOCKFISH_MAX_TIME
-    return max(0.05, min(config.STOCKFISH_MAX_TIME, my_time_ms / 1000 / 40))
+    budget = my_time_ms / 1000 / 40 + (inc_ms or 0) / 1000 * 0.8
+    budget = min(budget, my_time_ms / 1000 / 4)  # sure cok azsa guvenlik payi
+    return max(0.05, min(config.STOCKFISH_MAX_TIME, budget))
 
 
-def analyse(board: chess.Board, my_time_ms: int | None):
+def analyse(board: chess.Board, my_time_ms: int | None, inc_ms: int | None = None):
     """(hamle, beyaz bakis acisiyla puan, mat) dondurur; olmazsa None."""
     if not config.USE_LOCAL_STOCKFISH:
         return None
@@ -86,7 +89,7 @@ def analyse(board: chess.Board, my_time_ms: int | None):
         if engine is None:
             return None
         try:
-            result = engine.play(board, chess.engine.Limit(time=think_time(my_time_ms)),
+            result = engine.play(board, chess.engine.Limit(time=think_time(my_time_ms, inc_ms)),
                                  info=chess.engine.INFO_SCORE)
         except Exception as e:  # noqa: BLE001 - motor coktuyse bir sonraki hamlede yeniden baslat
             log.warning("Stockfish hatasi, yeniden baslatilacak: %s", e)

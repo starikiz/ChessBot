@@ -238,7 +238,8 @@ class Game(threading.Thread):
             return True
 
         my_time = state.get("wtime" if self.is_white else "btime")
-        result = choose_move(board, my_time)
+        my_inc = state.get("winc" if self.is_white else "binc")
+        result = choose_move(board, my_time, my_inc)
         r = self.api.move(self.game_id, result.move.uci())
         if r is None or r.status_code != 200:
             log.error("[%s] Hamle gonderilemedi %s: %s", self.game_id, result.move.uci(),

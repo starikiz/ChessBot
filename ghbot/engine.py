@@ -2,6 +2,7 @@
 
 Sirasiyla denenir:
   1. Lichess acilis veritabani (masters) - acilista hizli ve guclu hamleler
+  1b. Lichess oyun sonu tablolari - 7 ve daha az tasta kesin dogru hamle
   2. chess-api.com (Stockfish, ucretsiz)
   3. stockfish.online (Stockfish, ucretsiz, derinlik en fazla 15)
   4. Lichess bulut analizi (cloud-eval)
@@ -145,6 +146,31 @@ def _from_stockfish_online(board: chess.Board, depth: int, timeout: float) -> Mo
     return MoveResult(move, score, mate)
 
 
+def _from_tablebase(board: chess.Board, timeout: float = 3) -> MoveResult | None:
+    """7 ve daha az tasli pozisyonlarda kesin dogru hamle (Lichess oyun sonu tablolari)."""
+    if not config.USE_TABLEBASE or len(board.piece_map()) > 7 or board.castling_rights:
+        return None
+    try:
+        r = _session.get(config.TABLEBASE_URL, params={"fen": board.fen()}, timeout=timeout)
+        r.raise_for_status()
+        data = r.json()
+    except Exception as e:  # noqa: BLE001
+        log.warning("Oyun sonu tablosu hatasi: %s", e)
+        return None
+    category = data.get("category")
+    moves = data.get("moves") or []
+    if category not in ("win", "loss", "draw", "cursed-win", "blessed-loss") or not moves:
+        return None
+    move = _legal(board, moves[0].get("uci"))
+    if not move:
+        return None
+    # Puan: kazanc/kayip icin +-50, diger durumlarda 0 (beyaz bakis acisiyla)
+    side = 1 if board.turn == chess.WHITE else -1
+    score = {"win": 50.0, "loss": -50.0}.get(category, 0.0) * side
+    log.info("Oyun sonu tablosu: %s (%s)", move.uci(), category)
+    return MoveResult(move, score)
+
+
 def _from_cloud_eval(board: chess.Board) -> MoveResult | None:
     try:
         r = _session.get(
@@ -210,7 +236,7 @@ def _local(board: chess.Board) -> chess.Move:
     return best_move
 
 
-def choose_move(board: chess.Board, my_time_ms: int | None = None) -> MoveResult:
+def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int | None = None) -> MoveResult:
     """Verilen pozisyon icin en iyi hamleyi (ve biliniyorsa puanini) dondurur."""
     legal = list(board.legal_moves)
     if len(legal) == 1:
@@ -224,6 +250,11 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None) -> MoveResult
         if move:
             log.info("Acilis kitabi: %s", move.uci())
             return MoveResult(move)
+
+    tb_timeout = 3.0 if my_time_ms is None else max(0.3, min(3.0, my_time_ms / 1000 / 20))
+    result = _from_tablebase(board, tb_timeout)
+    if result:
+        return result
 
     depth = config.ENGINE_DEPTH
     if very_low:
@@ -252,7 +283,7 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None) -> MoveResult
         log.info("Lichess cloud-eval: %s", result.move.uci())
         return result
 
-    local = local_stockfish.analyse(board, my_time_ms)
+    local = local_stockfish.analyse(board, my_time_ms, inc_ms)
     if local:
         move, score, mate = local
         if mate is not None:

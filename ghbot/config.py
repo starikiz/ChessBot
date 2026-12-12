@@ -45,12 +45,16 @@ ENGINE_TIMEOUT = _int("ENGINE_TIMEOUT", 4)
 # Cevap vermeyen servis kac saniye devre disi kalir
 ENGINE_COOLDOWN = _int("ENGINE_COOLDOWN", 300)
 
+# Lichess oyun sonu tablolari (7 ve daha az tas)
+USE_TABLEBASE = _bool("USE_TABLEBASE", True)
+TABLEBASE_URL = os.getenv("TABLEBASE_URL", "https://tablebase.lichess.ovh/standard")
+
 # Sunucunun icindeki Stockfish (Dockerfile kurar)
 USE_LOCAL_STOCKFISH = _bool("USE_LOCAL_STOCKFISH", True)
 STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", "").strip()
-STOCKFISH_HASH_MB = max(1, _int("STOCKFISH_HASH_MB", 16))
+STOCKFISH_HASH_MB = max(1, _int("STOCKFISH_HASH_MB", 64))
 STOCKFISH_THREADS = max(1, _int("STOCKFISH_THREADS", 1))
-STOCKFISH_MAX_TIME = max(0.05, _int("STOCKFISH_MAX_TIME_MS", 3000) / 1000)
+STOCKFISH_MAX_TIME = max(0.05, _int("STOCKFISH_MAX_TIME_MS", 5000) / 1000)
 
 # stockfish.online (chess-api.com calismazsa yedek; derinlik en fazla 15)
 USE_SFO = _bool("USE_SFO", True)
