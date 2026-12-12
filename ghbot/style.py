@@ -4,9 +4,11 @@
 |-----------------------|---------------------------------------|-----------|
 | Bot, puanli           | Stockfish ana, Maia uslup             | 0.3 piyon |
 | Bot, puansiz          | Maia en ust seviye + Stockfish kontrol | 2 piyon   |
-| Insan, <= 2000        | Maia (puan + 200) + Stockfish kontrol  | 2 piyon   |
+| Insan, <= 2000        | Maia (puan + 200 + gecmis) + kontrol   | 2 piyon   |
 | Insan, 2000 - 2800    | Maia en ust seviye + Stockfish kontrol | 1 piyon   |
 | Insan, > 2800         | Stockfish ana, Maia uslup             | 0.3 piyon |
+
+"gecmis": bu insana her kayip +50, her beraberlik +25 (en fazla +300).
 """
 from dataclasses import dataclass
 
@@ -28,7 +30,8 @@ class Style:
         return self.mode == "stockfish"
 
 
-def pick_style(opponent: dict, rated: bool, speed: str) -> Style:
+def pick_style(opponent: dict, rated: bool, speed: str, bonus: int = 0, bonus_note: str = "") -> Style:
+    """bonus: bu insana karsi gecmis kayiplardan gelen ek Maia puani (learning.py)."""
     is_bot = opponent.get("title") == "BOT"
     rating = opponent.get("rating") or 1500
     top = config.MAIA_TOP_ELO
@@ -43,5 +46,6 @@ def pick_style(opponent: dict, rated: bool, speed: str) -> Style:
     if rating > config.HUMAN_STRONG_ABOVE:
         return Style("maia", top, rating, config.THRESHOLD_MID_CP, speed,
                      f"insan {rating} > {config.HUMAN_STRONG_ABOVE}")
-    maia_elo = max(1100, min(top, rating + config.HUMAN_ELO_BONUS))
-    return Style("maia", maia_elo, rating, config.THRESHOLD_HIGH_CP, speed, f"insan {rating}")
+    maia_elo = max(1100, min(top, rating + config.HUMAN_ELO_BONUS + bonus))
+    reason = f"insan {rating}" + (f", {bonus_note}" if bonus_note else "")
+    return Style("maia", maia_elo, rating, config.THRESHOLD_HIGH_CP, speed, reason)

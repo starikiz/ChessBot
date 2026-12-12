@@ -73,6 +73,12 @@ THRESHOLD_HIGH_CP = _int("THRESHOLD_HIGH_CP", 200)   # yuksek esik: 2 piyon
 THRESHOLD_MID_CP = _int("THRESHOLD_MID_CP", 100)     # 1 piyon
 THRESHOLD_STOCKFISH_CP = _int("THRESHOLD_STOCKFISH_CP", 30)  # Stockfish ana mod: 0.3 piyon
 
+# Rakibe ozel guclenme (insanlara karsi Maia modunda)
+USE_LEARNING = _bool("USE_LEARNING", True)
+LEARN_LOSS_BONUS = _int("LEARN_LOSS_BONUS", 50)   # kayip basina Maia +50
+LEARN_DRAW_BONUS = _int("LEARN_DRAW_BONUS", 25)   # beraberlik basina +25
+LEARN_MAX_BONUS = _int("LEARN_MAX_BONUS", 300)    # en fazla +300
+
 # Lichess oyun sonu tablolari (7 ve daha az tas)
 USE_TABLEBASE = _bool("USE_TABLEBASE", True)
 TABLEBASE_URL = os.getenv("TABLEBASE_URL", "https://tablebase.lichess.ovh/standard")

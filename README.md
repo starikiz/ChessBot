@@ -31,6 +31,13 @@ Hugging Face servisi Stockfish'in yanında **Maia-2**'yi de çalıştırır. Mai
 
 Maia modunda açılış kitabı kullanılmaz (Maia açılışları zaten insan gibi oynar). Oyun sonu tabloları her modda kullanılır. Maia-2'nin en üst seviyesi "2000 ve üstü" tek grup olduğu için 2200 bu grubu kullanır.
 
+### Rakibe özel yavaş yavaş güçlenme
+
+İnsanlara karşı (Maia modunda, rakip ≤ 2000) bot, o kişiyle Lichess'te daha önce oynadığı
+oyunlara bakar: her kayıp için Maia seviyesi **+50**, her beraberlik için **+25** artar, en fazla
+**+300**. Kazanmak seviyeyi düşürmez. Geçmiş Lichess kayıtlarından hesaplandığı için Render
+yeniden başlasa da kaybolmaz. Logda görünür: `insan 1500, gecmis 0G 1B 2M -> +125`.
+
 ### Otomatik bot maçları
 
 Bot boştayken dakikada bir kontrol eder ve çevrimiçi, puanı kendisine yakın bir bota **3+2 puanlı** davet gönderir (aynı bota en fazla saatte bir). Oyun sürerken davet göndermez; insanların davetleri için yer kalır.
@@ -106,6 +113,8 @@ python -m ghbot.bot
 | `HF_API_KEY` | boş | Space'te `API_KEY` tanımlandıysa aynı değer |
 | `USE_STYLE` | `true` | Maia + Stockfish oyun tarzı (kapalıysa saf Stockfish) |
 | `HUMAN_ELO_BONUS` | `200` | İnsanlara karşı Maia seviyesi = rakip puanı + bu değer |
+| `USE_LEARNING` | `true` | Rakibe özel güçlenme (kayıp/beraberlikten sonra Maia seviyesi artar) |
+| `LEARN_LOSS_BONUS` / `LEARN_DRAW_BONUS` / `LEARN_MAX_BONUS` | `50` / `25` / `300` | Kayıp, beraberlik başına artış ve üst sınır |
 | `HUMAN_STRONG_ABOVE` / `HUMAN_STOCKFISH_ABOVE` | `2000` / `2800` | İnsan puan sınırları |
 | `THRESHOLD_HIGH_CP` / `THRESHOLD_MID_CP` / `THRESHOLD_STOCKFISH_CP` | `200` / `100` / `30` | Hata eşikleri (santipiyon) |
 | `AUTO_CHALLENGE` | `true` | Boştayken botlara otomatik davet |

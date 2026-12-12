@@ -13,6 +13,7 @@ from . import config
 from .engine import choose_move
 from . import messages
 from .style import pick_style
+from . import learning
 from .matchmaker import Matchmaker
 
 log = logging.getLogger("ghbot")
@@ -150,7 +151,11 @@ class Game(threading.Thread):
             log.info("[%s] Oyun basladi: %s ile, ben %s", self.game_id,
                      opp.get("name") or opp.get("id") or "AI", "beyaz" if self.is_white else "siyah")
             if config.USE_STYLE:
-                self.style = pick_style(opp, bool(event.get("rated")), event.get("speed", "rapid"))
+                bonus, note = 0, ""
+                if opp.get("title") != "BOT" and opp.get("id"):
+                    bonus, note = learning.opponent_bonus(self.api, self.my_id, opp["id"])
+                self.style = pick_style(opp, bool(event.get("rated")), event.get("speed", "rapid"),
+                                        bonus, note)
                 log.info("[%s] Oyun tarzi: %s (maia %s, esik %s cp) - %s", self.game_id, self.style.mode,
                          self.style.maia_elo, self.style.threshold_cp, self.style.reason)
             # Bot yeniden baslarsa devam eden oyunda tekrar selam vermesin
