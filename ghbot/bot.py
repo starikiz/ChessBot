@@ -318,6 +318,9 @@ class Bot:
         with self.lock:
             if len(self.games) >= config.MAX_GAMES:
                 return "later"
+            # Botlarla ayni anda tek mac: iki mac tek motoru paylasinca sure kaybediliyor
+            if challenger.get("title") == "BOT" and self.games:
+                return "later"
         return None
 
     def on_challenge(self, ch):

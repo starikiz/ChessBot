@@ -4,11 +4,10 @@ Sirasiyla denenir:
   1. Lichess acilis veritabani (masters) - acilista hizli ve guclu hamleler
   2. Lichess oyun sonu tablolari - 7 ve daha az tasta kesin dogru hamle
   3. Hugging Face Space'teki Stockfish 17.1 (2 cekirdek, asil guc)
-  4. chess-api.com (Stockfish, ucretsiz)
-  5. stockfish.online (Stockfish, ucretsiz, derinlik en fazla 15)
-  6. Lichess bulut analizi (cloud-eval)
-  7. Sunucunun icindeki Stockfish
-  8. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
+  4. stockfish.online (Stockfish, ucretsiz, derinlik en fazla 15)
+  5. Lichess bulut analizi (cloud-eval)
+  6. Sunucunun icindeki Stockfish
+  7. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
 """
 import logging
 import random
@@ -92,31 +91,7 @@ class Breaker:
         log.warning("%s %s; %s sn boyunca kullanilmayacak", self.name, reason, seconds)
 
 
-_chess_api = Breaker("chess-api.com")
 _sfo = Breaker("stockfish.online")
-
-
-def _from_chess_api(board: chess.Board, depth: int, think_ms: int, timeout: float) -> MoveResult | None:
-    if not _chess_api.available():
-        return None
-    payload = {"fen": board.fen(), "depth": depth, "maxThinkingTime": think_ms}
-    try:
-        r = _session.post(config.ENGINE_URL, json=payload, timeout=timeout)
-        r.raise_for_status()
-        data = r.json()
-    except Exception as e:  # noqa: BLE001
-        _chess_api.block(config.ENGINE_COOLDOWN, f"cevap vermedi ({type(e).__name__})")
-        return None
-    if isinstance(data, list):  # birden fazla varyant istenirse liste donebilir
-        data = data[0] if data else {}
-    move = _legal(board, data.get("move") or data.get("lan"))
-    if not move:
-        log.warning("chess-api gecersiz yanit: %s", data)
-        return None
-    log.info("chess-api: %s (derinlik %s, eval %s, mat %s)", move.uci(), data.get("depth"),
-             data.get("eval"), data.get("mate"))
-    score, mate = _score(data.get("eval"), data.get("mate"))
-    return MoveResult(move, score, mate)
 
 
 def _from_stockfish_online(board: chess.Board, depth: int, timeout: float) -> MoveResult | None:
@@ -334,8 +309,13 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
     max_think = getattr(style, "max_think", None)
     movetime_ms = int(local_stockfish.think_time(my_time_ms, inc_ms, max_think) * 1000)
     if my_time_ms is None or my_time_ms > 3_000:
-        # ag gecikmesi icin ek bekleme: en fazla 5 sn, sure azken daha az
-        extra = 5.0 if my_time_ms is None else max(1.0, min(5.0, my_time_ms / 1000 / 20))
+        # ag gecikmesi icin ek bekleme: en fazla 5 sn, sure azken daha az (30 sn altinda 0.5-1.5 sn)
+        if my_time_ms is None:
+            extra = 5.0
+        elif my_time_ms < 30_000:
+            extra = max(0.5, my_time_ms / 1000 / 20)
+        else:
+            extra = max(1.0, min(5.0, my_time_ms / 1000 / 20))
         result = None
         if style is not None:
             result = _from_hf_play(board, movetime_ms, extra, style)
@@ -344,37 +324,26 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
         if result:
             return result
 
-    depth = config.ENGINE_DEPTH
-    if very_low:
-        depth = min(depth, 10)
-    elif low_time:
-        depth = min(depth, 14)
+    # Sure azken (30 sn alti) yavas internet yedekleri atlanir, dogrudan sunucu ici Stockfish
+    if my_time_ms is None or my_time_ms >= 30_000:
+        # Her servise ayrilan bekleme suresi: kalan surenin en fazla 1/40'i
+        timeout = float(config.ENGINE_TIMEOUT)
+        if my_time_ms is not None:
+            timeout = max(1.0, min(timeout, my_time_ms / 1000 / 40))
 
-    # Her servise ayrilan bekleme suresi: kalan surenin en fazla 1/40'i
-    timeout = float(config.ENGINE_TIMEOUT)
-    if my_time_ms is not None:
-        timeout = max(1.0, min(timeout, my_time_ms / 1000 / 40))
+        # 2) stockfish.online
+        sfo_depth = min(config.SFO_DEPTH, 12) if low_time else config.SFO_DEPTH
+        result = _from_stockfish_online(board, sfo_depth, timeout)
+        if result:
+            return result
 
-    # 2) chess-api.com
-    result = _from_chess_api(board, depth, config.ENGINE_THINK_MS, timeout)
-    if result:
-        return result
+        # 3) Lichess bulut analizi (onceden hesaplanmis derin analiz, varsa)
+        result = _from_cloud_eval(board)
+        if result:
+            log.info("Lichess cloud-eval: %s", result.move.uci())
+            return result
 
-    # 3) stockfish.online
-    sfo_depth = min(depth, config.SFO_DEPTH)
-    if low_time:
-        sfo_depth = min(sfo_depth, 10)
-    result = _from_stockfish_online(board, sfo_depth, timeout)
-    if result:
-        return result
-
-    # 4) Lichess bulut analizi (onceden hesaplanmis derin analiz, varsa)
-    result = _from_cloud_eval(board)
-    if result:
-        log.info("Lichess cloud-eval: %s", result.move.uci())
-        return result
-
-    # 5) Sunucu ici Stockfish
+    # 4) Sunucu ici Stockfish
     local = local_stockfish.analyse(board, my_time_ms, inc_ms)
     if local:
         move, score, mate = local

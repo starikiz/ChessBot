@@ -1,6 +1,6 @@
 # GaziHamle ♟️
 
-Lichess'te oynayan bir satranç botu. Hamleleri ücretsiz [chess-api.com](https://chess-api.com/) ve [stockfish.online](https://stockfish.online/) (Stockfish) üzerinden hesaplar, [kerit.cloud](https://kerit.cloud) üzerinde Docker ile çalışır.
+Lichess'te oynayan bir satranç botu. Hamleleri Hugging Face'te çalışan Stockfish 17.1 + Maia-2 ile hesaplar, Render üzerinde Docker ile çalışır.
 
 ## Nasıl oynar?
 
@@ -9,13 +9,14 @@ Her hamlede sırayla şunları dener, ilk sonuç veren kullanılır:
 1. **Açılış kitabı**: İlk 16 yarım hamlede Lichess usta oyunları veritabanından popüler hamleler seçer.
 2. **Oyun sonu tabloları**: Tahtada 7 veya daha az taş kalınca Lichess'in oyun sonu tablolarından kesin doğru hamleyi alır.
 3. **Hugging Face Stockfish (asıl güç)**: `hf-space/` klasöründeki servis, gizli bir Hugging Face Space'te 2 çekirdekle Stockfish 17.1 çalıştırır. Düşünme süresi: kalan sürenin 1/40'ı + hamle başı ek sürenin %80'i, en fazla 5 saniye.
-4. **chess-api.com**: Stockfish, derinlik 18.
-5. **stockfish.online**: Stockfish, derinlik en fazla 15.
-6. **Lichess bulut analizi**: Önceden hesaplanmış pozisyonlar.
-7. **Sunucu içi Stockfish**: Render'a Dockerfile ile kurulan Stockfish. Aynı düşünme süresiyle ama düşük işlemciyle çalışır.
-8. **Basit yedek motor**: Hiçbiri çalışmazsa süreden kaybetmemek için.
+4. **stockfish.online**: Stockfish, derinlik en fazla 15.
+5. **Lichess bulut analizi**: Önceden hesaplanmış pozisyonlar.
+6. **Sunucu içi Stockfish**: Render'a Dockerfile ile kurulan Stockfish. Aynı düşünme süresiyle ama düşük işlemciyle çalışır.
+7. **Basit yedek motor**: Hiçbiri çalışmazsa süreden kaybetmemek için.
 
-Cevap vermeyen servis bir süre devre dışı bırakılır, böylece her hamlede beklenmez.
+Cevap vermeyen servis bir süre devre dışı bırakılır, böylece her hamlede beklenmez. Süre 30 saniyenin altına inince 4. ve 5. adımlar atlanır, doğrudan sunucu içi Stockfish kullanılır.
+
+Botlarla aynı anda tek maç oynanır: bir maç sürerken botlardan gelen davetler "sonra" diye reddedilir (insanların davetleri `MAX_GAMES`'e kadar kabul edilir).
 
 ### Oyun tarzı: Maia + Stockfish
 
@@ -106,8 +107,6 @@ python -m ghbot.bot
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `LICHESS_TOKEN` | **zorunlu** | Bot hesabının token'ı |
-| `ENGINE_DEPTH` | `18` | chess-api derinliği (ücretsiz en fazla 18) |
-| `ENGINE_THINK_MS` | `100` | chess-api düşünme süresi, ms (ücretsiz en fazla 100) |
 | `USE_SFO` | `true` | stockfish.online'ı yedek olarak kullan |
 | `SFO_DEPTH` | `15` | stockfish.online derinliği (en fazla 15) |
 | `ENGINE_TIMEOUT` | `4` | Bir motor servisine hamle başına en fazla kaç saniye beklenir (süre azalınca kısalır) |
