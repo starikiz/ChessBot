@@ -331,6 +331,10 @@ class _Health(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"GHBot OK\n")
 
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
     def log_message(self, *args):
         pass
 
@@ -345,9 +349,29 @@ def start_health_server():
     log.info("Saglik kontrolu: http://0.0.0.0:%s/", config.PORT)
 
 
+def start_keepalive():
+    """Servisin kendi dis adresini duzenli ziyaret ederek uyku moduna girmesini engeller."""
+    url = config.KEEPALIVE_URL
+    if not url:
+        return
+
+    def loop():
+        while True:
+            time.sleep(config.KEEPALIVE_MINUTES * 60)
+            try:
+                r = requests.get(url, timeout=30)
+                log.debug("Keepalive %s -> %s", url, r.status_code)
+            except requests.RequestException as e:
+                log.warning("Keepalive hatasi: %s", e)
+
+    threading.Thread(target=loop, daemon=True, name="keepalive").start()
+    log.info("Uyku engelleme acik: %s her %s dakikada ziyaret edilecek", url, config.KEEPALIVE_MINUTES)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     start_health_server()
+    start_keepalive()
     Bot().run()
 
 

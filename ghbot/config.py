@@ -62,3 +62,8 @@ GREETING = os.getenv("GREETING", "")
 GOODBYE = os.getenv("GOODBYE", "")
 
 PORT = _int("PORT", 8080)
+
+# Uyku modlu platformlar (Render vb.) icin: bot bu adresi duzenli ziyaret eder.
+# Render bu degiskeni kendisi verir; baska platformlarda KEEPALIVE_URL ile elle ayarlanabilir.
+KEEPALIVE_URL = (os.getenv("KEEPALIVE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip()
+KEEPALIVE_MINUTES = max(1, _int("KEEPALIVE_MINUTES", 10))

@@ -34,7 +34,17 @@ Tüm mesajlar `ghbot/messages.py` dosyasında; istediğiniz gibi değiştirebili
    `200 {"ok":true}` görmelisiniz. Alternatif:
    `curl -X POST https://lichess.org/api/bot/account/upgrade -H "Authorization: Bearer lip_xxx"`
 
-## 2. kerit.cloud'a kurulum
+## 2. Render'a kurulum (önerilen, kredi kartı gerekmez)
+
+1. https://render.com adresinden GitHub hesabınızla kaydolun.
+2. **New → Web Service** seçin, **starikiz/ChessBot** deposunu bağlayın, dal: `claude/gifted-carson-8pgji4`.
+3. Language/Runtime: **Docker**, Instance Type: **Free**.
+4. **Environment** bölümüne `LICHESS_TOKEN` = `lip_...` ekleyin.
+5. **Deploy** edin. Loglarda `Bot calisiyor: GaziHamle` görünce bot hazırdır.
+
+Render'ın ücretsiz servisi 15 dakika dışarıdan istek gelmezse uyur. Bot bunu kendisi engeller: Render'ın verdiği `RENDER_EXTERNAL_URL` adresini 10 dakikada bir ziyaret eder. Loglarda `Uyku engelleme acik` satırını görmelisiniz. Ek bir ping servisine gerek yoktur.
+
+## 2b. kerit.cloud'a kurulum
 
 Kerit Cloud ücretsiz planı: 256 MB RAM, 2 GB disk, uyku modu yok. Bot yaklaşık 40-60 MB RAM kullanır, rahat sığar.
 
@@ -73,5 +83,7 @@ python -m ghbot.bot
 | `USE_BOOK` | `true` | Açılış kitabı |
 | `GREETING` / `GOODBYE` | boş | Sabit oyun başı/sonu mesajı. Boşsa `ghbot/messages.py`'den rastgele esprili mesaj seçilir (kazanma/kaybetme/beraberliğe göre) |
 | `PORT` | `8080` | Sağlık kontrolü portu |
+| `KEEPALIVE_URL` | Render'da otomatik | Uyumaması için botun düzenli ziyaret edeceği kendi adresi |
+| `KEEPALIVE_MINUTES` | `10` | Ziyaret aralığı (dakika) |
 
 Örnek dosya: `.env.example`
