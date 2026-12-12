@@ -2,12 +2,13 @@
 
 Sirasiyla denenir:
   1. Lichess acilis veritabani (masters) - acilista hizli ve guclu hamleler
-  1b. Lichess oyun sonu tablolari - 7 ve daha az tasta kesin dogru hamle
-  2. chess-api.com (Stockfish, ucretsiz)
-  3. stockfish.online (Stockfish, ucretsiz, derinlik en fazla 15)
-  4. Lichess bulut analizi (cloud-eval)
-  5. Sunucunun icindeki Stockfish
-  6. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
+  2. Lichess oyun sonu tablolari - 7 ve daha az tasta kesin dogru hamle
+  3. Hugging Face Space'teki Stockfish 17.1 (2 cekirdek, asil guc)
+  4. chess-api.com (Stockfish, ucretsiz)
+  5. stockfish.online (Stockfish, ucretsiz, derinlik en fazla 15)
+  6. Lichess bulut analizi (cloud-eval)
+  7. Sunucunun icindeki Stockfish
+  8. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
 """
 import logging
 import random
@@ -146,6 +147,45 @@ def _from_stockfish_online(board: chess.Board, depth: int, timeout: float) -> Mo
     return MoveResult(move, score, mate)
 
 
+_hf = Breaker("Hugging Face Stockfish")
+
+
+def hf_headers() -> dict:
+    headers = {}
+    if config.HF_TOKEN:
+        headers["Authorization"] = f"Bearer {config.HF_TOKEN}"
+    if config.HF_API_KEY:
+        headers["X-Api-Key"] = config.HF_API_KEY
+    return headers
+
+
+def _from_hf(board: chess.Board, movetime_ms: int, extra_wait: float = 5.0) -> MoveResult | None:
+    """Hugging Face Space'teki guclu Stockfish'e sorar."""
+    if not config.HF_ENGINE_URL or not _hf.available():
+        return None
+    try:
+        r = _session.post(f"{config.HF_ENGINE_URL}/move",
+                          json={"fen": board.fen(), "movetime_ms": movetime_ms},
+                          headers=hf_headers(), timeout=movetime_ms / 1000 + extra_wait)
+        if r.status_code in (401, 403, 404):
+            _hf.block(config.HF_COOLDOWN, f"erisim reddedildi ({r.status_code}); HF_TOKEN dogru mu?")
+            return None
+        r.raise_for_status()
+        data = r.json()
+    except Exception as e:  # noqa: BLE001
+        _hf.block(config.HF_COOLDOWN, f"cevap vermedi ({type(e).__name__})")
+        return None
+    move = _legal(board, data.get("move"))
+    if not move:
+        log.warning("Hugging Face Stockfish gecersiz yanit: %s", data)
+        return None
+    cp = data.get("score_cp")
+    score, mate = _score(cp / 100 if cp is not None else None, data.get("mate"))
+    log.info("HF Stockfish: %s (derinlik %s, eval %s, mat %s, %s ms)", move.uci(), data.get("depth"),
+             score, mate, data.get("time_ms"))
+    return MoveResult(move, score, mate)
+
+
 def _from_tablebase(board: chess.Board, timeout: float = 3) -> MoveResult | None:
     """7 ve daha az tasli pozisyonlarda kesin dogru hamle (Lichess oyun sonu tablolari)."""
     if not config.USE_TABLEBASE or len(board.piece_map()) > 7 or board.castling_rights:
@@ -256,6 +296,15 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
     if result:
         return result
 
+    # 1) Hugging Face'teki guclu Stockfish (dusunme suresi saate gore)
+    movetime_ms = int(local_stockfish.think_time(my_time_ms, inc_ms) * 1000)
+    if my_time_ms is None or my_time_ms > 3_000:
+        # ag gecikmesi icin ek bekleme: en fazla 5 sn, sure azken daha az
+        extra = 5.0 if my_time_ms is None else max(1.0, min(5.0, my_time_ms / 1000 / 20))
+        result = _from_hf(board, movetime_ms, extra)
+        if result:
+            return result
+
     depth = config.ENGINE_DEPTH
     if very_low:
         depth = min(depth, 10)
@@ -267,10 +316,12 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
     if my_time_ms is not None:
         timeout = max(1.0, min(timeout, my_time_ms / 1000 / 40))
 
+    # 2) chess-api.com
     result = _from_chess_api(board, depth, config.ENGINE_THINK_MS, timeout)
     if result:
         return result
 
+    # 3) stockfish.online
     sfo_depth = min(depth, config.SFO_DEPTH)
     if low_time:
         sfo_depth = min(sfo_depth, 10)
@@ -278,11 +329,13 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
     if result:
         return result
 
+    # 4) Lichess bulut analizi (onceden hesaplanmis derin analiz, varsa)
     result = _from_cloud_eval(board)
     if result:
         log.info("Lichess cloud-eval: %s", result.move.uci())
         return result
 
+    # 5) Sunucu ici Stockfish
     local = local_stockfish.analyse(board, my_time_ms, inc_ms)
     if local:
         move, score, mate = local

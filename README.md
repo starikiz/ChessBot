@@ -4,17 +4,18 @@ Lichess'te oynayan bir satranç botu. Hamleleri ücretsiz [chess-api.com](https:
 
 ## Nasıl oynar?
 
-Her hamlede sırayla şunları dener:
+Her hamlede sırayla şunları dener, ilk sonuç veren kullanılır:
 
 1. **Açılış kitabı**: İlk 16 yarım hamlede Lichess usta oyunları veritabanından popüler hamleler seçer.
-   **Oyun sonu tabloları**: Tahtada 7 veya daha az taş kalınca Lichess'in oyun sonu tablolarından kesin doğru hamleyi alır.
-2. **chess-api.com**: Stockfish, derinlik 18 (ücretsiz sürümün sınırı, yaklaşık 2750 ELO). Süre azalınca derinliği otomatik düşürür.
-3. **stockfish.online**: chess-api yanıt vermezse kullanılır. Stockfish, derinlik en fazla 15. Çok sık istek gelince geçici olarak engelliyor; bu olursa bot onu 60 saniye kullanmıyor.
-4. **Lichess bulut analizi**: İki Stockfish servisi de yanıt vermezse kullanılır.
-5. **Sunucu içi Stockfish**: Dockerfile sunucuya Stockfish kurar. Dış servislerden sonuç gelmezse hamleyi sunucudaki Stockfish hesaplar (kalan sürenin 1/40'ı + hamle başı ek sürenin %80'i, en fazla 5 saniye; 10+5'te her hamlede 5 saniye). Bot ile birlikte yaklaşık 250 MB RAM kullanır.
-6. **Basit yedek motor**: Hiçbir servis çalışmazsa, süre bitip oyunu kaybetmemek için basit bir hamle seçer.
+2. **Oyun sonu tabloları**: Tahtada 7 veya daha az taş kalınca Lichess'in oyun sonu tablolarından kesin doğru hamleyi alır.
+3. **Hugging Face Stockfish (asıl güç)**: `hf-space/` klasöründeki servis, gizli bir Hugging Face Space'te 2 çekirdekle Stockfish 17.1 çalıştırır. Düşünme süresi: kalan sürenin 1/40'ı + hamle başı ek sürenin %80'i, en fazla 5 saniye.
+4. **chess-api.com**: Stockfish, derinlik 18.
+5. **stockfish.online**: Stockfish, derinlik en fazla 15.
+6. **Lichess bulut analizi**: Önceden hesaplanmış pozisyonlar.
+7. **Sunucu içi Stockfish**: Render'a Dockerfile ile kurulan Stockfish. Aynı düşünme süresiyle ama düşük işlemciyle çalışır.
+8. **Basit yedek motor**: Hiçbiri çalışmazsa süreden kaybetmemek için.
 
-Standart satranç ve özel pozisyon oyunlarını kabul eder. Bullet, blitz, rapid ve classical tempolarda oynar, aynı anda en fazla 2 oyun açar. Bunların hepsi ayarlardan değiştirilebilir.
+Cevap vermeyen servis bir süre devre dışı bırakılır, böylece her hamlede beklenmez.
 
 ## Sohbet ve teklifler
 
@@ -41,7 +42,9 @@ Tüm mesajlar `ghbot/messages.py` dosyasında; istediğiniz gibi değiştirebili
 1. https://render.com adresinden GitHub hesabınızla kaydolun.
 2. **New → Web Service** seçin, **starikiz/ChessBot** deposunu bağlayın, dal: `claude/gifted-carson-8pgji4`.
 3. Language/Runtime: **Docker**, Instance Type: **Free**.
-4. **Environment** bölümüne `LICHESS_TOKEN` = `lip_...` ekleyin.
+4. **Environment** bölümüne ekleyin:
+   - `LICHESS_TOKEN` = `lip_...`
+   - `HF_TOKEN` = `hf_...` (Hugging Face Space gizli olduğu için okuma izinli token; https://huggingface.co/settings/tokens)
 5. **Deploy** edin. Loglarda `Bot calisiyor: GaziHamle` görünce bot hazırdır.
 
 Render'ın ücretsiz servisi 15 dakika dışarıdan istek gelmezse uyur. Bot bunu kendisi engeller: Render'ın verdiği `RENDER_EXTERNAL_URL` adresini 10 dakikada bir ziyaret eder. Loglarda `Uyku engelleme acik` satırını görmelisiniz. Ek bir ping servisine gerek yoktur.
@@ -80,6 +83,9 @@ python -m ghbot.bot
 | `SFO_DEPTH` | `15` | stockfish.online derinliği (en fazla 15) |
 | `ENGINE_TIMEOUT` | `4` | Bir motor servisine hamle başına en fazla kaç saniye beklenir (süre azalınca kısalır) |
 | `ENGINE_COOLDOWN` | `300` | Cevap vermeyen servis kaç saniye devre dışı kalır |
+| `HF_ENGINE_URL` | `https://ghhg10-ghjellyfin.hf.space` | Hugging Face Stockfish servisinin adresi |
+| `HF_TOKEN` | boş | Gizli Space'e erişim için Hugging Face token'ı |
+| `HF_API_KEY` | boş | Space'te `API_KEY` tanımlandıysa aynı değer |
 | `USE_TABLEBASE` | `true` | 7 ve daha az taşta Lichess oyun sonu tablolarını kullan |
 | `USE_LOCAL_STOCKFISH` | `true` | Sunucu içi Stockfish'i kullan |
 | `STOCKFISH_MAX_TIME_MS` | `5000` | Sunucu içi Stockfish'in hamle başına en fazla düşünme süresi |

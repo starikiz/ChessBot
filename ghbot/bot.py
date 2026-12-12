@@ -351,22 +351,30 @@ def start_health_server():
 
 
 def start_keepalive():
-    """Servisin kendi dis adresini duzenli ziyaret ederek uyku moduna girmesini engeller."""
-    url = config.KEEPALIVE_URL
-    if not url:
+    """Botun kendi adresini ve Hugging Face Space'ini duzenli ziyaret ederek uyumalarini engeller."""
+    from .engine import hf_headers
+
+    targets = []
+    if config.KEEPALIVE_URL:
+        targets.append((config.KEEPALIVE_URL, {}))
+    if config.HF_ENGINE_URL and config.HF_TOKEN:
+        targets.append((config.HF_ENGINE_URL + "/", hf_headers()))
+    if not targets:
         return
 
     def loop():
         while True:
             time.sleep(config.KEEPALIVE_MINUTES * 60)
-            try:
-                r = requests.get(url, timeout=30)
-                log.debug("Keepalive %s -> %s", url, r.status_code)
-            except requests.RequestException as e:
-                log.warning("Keepalive hatasi: %s", e)
+            for url, headers in targets:
+                try:
+                    r = requests.get(url, headers=headers, timeout=60)
+                    log.debug("Keepalive %s -> %s", url, r.status_code)
+                except requests.RequestException as e:
+                    log.warning("Keepalive hatasi (%s): %s", url, e)
 
     threading.Thread(target=loop, daemon=True, name="keepalive").start()
-    log.info("Uyku engelleme acik: %s her %s dakikada ziyaret edilecek", url, config.KEEPALIVE_MINUTES)
+    for url, _ in targets:
+        log.info("Uyku engelleme acik: %s her %s dakikada ziyaret edilecek", url, config.KEEPALIVE_MINUTES)
 
 
 def main():

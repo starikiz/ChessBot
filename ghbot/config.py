@@ -45,6 +45,14 @@ ENGINE_TIMEOUT = _int("ENGINE_TIMEOUT", 4)
 # Cevap vermeyen servis kac saniye devre disi kalir
 ENGINE_COOLDOWN = _int("ENGINE_COOLDOWN", 300)
 
+# Hugging Face Space'teki Stockfish API'si (hf-space/ klasoru)
+HF_ENGINE_URL = os.getenv("HF_ENGINE_URL", "https://ghhg10-ghjellyfin.hf.space").strip().rstrip("/")
+# Space gizli (private) oldugu icin Hugging Face okuma token'i gerekir
+HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
+# Space'te API_KEY tanimlandiysa ayni deger
+HF_API_KEY = os.getenv("HF_API_KEY", "").strip()
+HF_COOLDOWN = _int("HF_COOLDOWN", 120)
+
 # Lichess oyun sonu tablolari (7 ve daha az tas)
 USE_TABLEBASE = _bool("USE_TABLEBASE", True)
 TABLEBASE_URL = os.getenv("TABLEBASE_URL", "https://tablebase.lichess.ovh/standard")
