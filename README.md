@@ -17,6 +17,24 @@ Her hamlede sırayla şunları dener, ilk sonuç veren kullanılır:
 
 Cevap vermeyen servis bir süre devre dışı bırakılır, böylece her hamlede beklenmez.
 
+### Oyun tarzı: Maia + Stockfish
+
+Hugging Face servisi Stockfish'in yanında **Maia-2**'yi de çalıştırır. Maia, Lichess'teki insan oyunlarıyla eğitilmiş bir modeldir ve belirli seviyedeki bir insanın oynayacağı hamleyi tahmin eder. Bot her oyunun başında rakibe göre tarzını seçer:
+
+| Rakip | Mod | Hata eşiği |
+|---|---|---|
+| Bot, puanlı | Stockfish ana: en iyiye 0,3 piyondan yakın hamleler arasından Maia'nın en insansı bulduğu | 0,3 piyon |
+| Bot, puansız | Maia en üst seviye, Stockfish büyük hataları eler | 2 piyon |
+| İnsan, 2000 ve altı | Maia (rakibin puanı + 200, en az 1100), Stockfish büyük hataları eler | 2 piyon |
+| İnsan, 2000-2800 | Maia en üst seviye | 1 piyon |
+| İnsan, 2800 üstü | Stockfish ana, Maia üslup | 0,3 piyon |
+
+Maia modunda açılış kitabı kullanılmaz (Maia açılışları zaten insan gibi oynar). Oyun sonu tabloları her modda kullanılır. Maia-2'nin en üst seviyesi "2000 ve üstü" tek grup olduğu için 2200 bu grubu kullanır.
+
+### Otomatik bot maçları
+
+Bot boştayken dakikada bir kontrol eder ve çevrimiçi, puanı kendisine yakın bir bota **3+2 puanlı** davet gönderir (aynı bota en fazla saatte bir). Oyun sürerken davet göndermez; insanların davetleri için yer kalır.
+
 ## Sohbet ve teklifler
 
 - **Oyun başı / sonu:** Rastgele esprili bir selam atar. Oyun sonunda kazanma, kaybetme, beraberlik veya iptale göre ayrı bir mesaj yazar.
@@ -86,6 +104,14 @@ python -m ghbot.bot
 | `HF_ENGINE_URL` | `https://ghhg10-ghjellyfin.hf.space` | Hugging Face Stockfish servisinin adresi |
 | `HF_TOKEN` | boş | Gizli Space'e erişim için Hugging Face token'ı |
 | `HF_API_KEY` | boş | Space'te `API_KEY` tanımlandıysa aynı değer |
+| `USE_STYLE` | `true` | Maia + Stockfish oyun tarzı (kapalıysa saf Stockfish) |
+| `HUMAN_ELO_BONUS` | `200` | İnsanlara karşı Maia seviyesi = rakip puanı + bu değer |
+| `HUMAN_STRONG_ABOVE` / `HUMAN_STOCKFISH_ABOVE` | `2000` / `2800` | İnsan puan sınırları |
+| `THRESHOLD_HIGH_CP` / `THRESHOLD_MID_CP` / `THRESHOLD_STOCKFISH_CP` | `200` / `100` / `30` | Hata eşikleri (santipiyon) |
+| `AUTO_CHALLENGE` | `true` | Boştayken botlara otomatik davet |
+| `AUTO_CLOCK_LIMIT` / `AUTO_CLOCK_INC` | `180` / `2` | Otomatik maç temposu (saniye) |
+| `AUTO_RATED` | `true` | Otomatik maçlar puanlı |
+| `AUTO_RATING_RANGE` | `300` | Rakip puan farkı (puan geçiciyse 2 katı) |
 | `USE_TABLEBASE` | `true` | 7 ve daha az taşta Lichess oyun sonu tablolarını kullan |
 | `USE_LOCAL_STOCKFISH` | `true` | Sunucu içi Stockfish'i kullan |
 | `STOCKFISH_MAX_TIME_MS` | `5000` | Sunucu içi Stockfish'in hamle başına en fazla düşünme süresi |

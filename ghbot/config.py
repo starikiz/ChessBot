@@ -53,6 +53,26 @@ HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
 HF_API_KEY = os.getenv("HF_API_KEY", "").strip()
 HF_COOLDOWN = _int("HF_COOLDOWN", 120)
 
+# Bos kalinca cevrimici botlara otomatik puanli davet (ghbot/matchmaker.py)
+AUTO_CHALLENGE = _bool("AUTO_CHALLENGE", True)
+AUTO_RATED = _bool("AUTO_RATED", True)
+AUTO_CLOCK_LIMIT = _int("AUTO_CLOCK_LIMIT", 180)     # saniye (3 dk)
+AUTO_CLOCK_INC = _int("AUTO_CLOCK_INC", 2)           # hamle basi ek sure (sn)
+AUTO_PERF = os.getenv("AUTO_PERF", "blitz")          # puan karsilastirmasi icin tempo
+AUTO_RATING_RANGE = _int("AUTO_RATING_RANGE", 300)   # +- puan farki (puanim gecici ise 2 kati)
+AUTO_INTERVAL = _int("AUTO_INTERVAL", 60)            # kac saniyede bir kontrol
+AUTO_SAME_BOT_COOLDOWN = _int("AUTO_SAME_BOT_COOLDOWN", 3600)  # ayni bota tekrar davet araligi
+
+# Maia + Stockfish karma oyun tarzi (ayrinti: ghbot/style.py)
+USE_STYLE = _bool("USE_STYLE", True)
+MAIA_TOP_ELO = _int("MAIA_TOP_ELO", 2200)            # Maia-2'de 2000 ustu tek grup
+HUMAN_ELO_BONUS = _int("HUMAN_ELO_BONUS", 200)       # insanlara karsi: rakip puani + bu kadar
+HUMAN_STRONG_ABOVE = _int("HUMAN_STRONG_ABOVE", 2000)
+HUMAN_STOCKFISH_ABOVE = _int("HUMAN_STOCKFISH_ABOVE", 2800)
+THRESHOLD_HIGH_CP = _int("THRESHOLD_HIGH_CP", 200)   # yuksek esik: 2 piyon
+THRESHOLD_MID_CP = _int("THRESHOLD_MID_CP", 100)     # 1 piyon
+THRESHOLD_STOCKFISH_CP = _int("THRESHOLD_STOCKFISH_CP", 30)  # Stockfish ana mod: 0.3 piyon
+
 # Lichess oyun sonu tablolari (7 ve daha az tas)
 USE_TABLEBASE = _bool("USE_TABLEBASE", True)
 TABLEBASE_URL = os.getenv("TABLEBASE_URL", "https://tablebase.lichess.ovh/standard")

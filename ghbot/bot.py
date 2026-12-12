@@ -12,6 +12,8 @@ import requests
 from . import config
 from .engine import choose_move
 from . import messages
+from .style import pick_style
+from .matchmaker import Matchmaker
 
 log = logging.getLogger("ghbot")
 
@@ -110,6 +112,7 @@ class Game(threading.Thread):
         self.api, self.game_id, self.my_id, self.on_end = api, game_id, my_id, on_end
         self.initial_fen = chess.STARTING_FEN
         self.is_white = True
+        self.style = None
         self.greeted = False
         # hamle yorumlari
         self.prev_score = None      # bir onceki bot hamlesindeki puan (bot bakis acisiyla)
@@ -146,6 +149,10 @@ class Game(threading.Thread):
             opp = event["black" if self.is_white else "white"]
             log.info("[%s] Oyun basladi: %s ile, ben %s", self.game_id,
                      opp.get("name") or opp.get("id") or "AI", "beyaz" if self.is_white else "siyah")
+            if config.USE_STYLE:
+                self.style = pick_style(opp, bool(event.get("rated")), event.get("speed", "rapid"))
+                log.info("[%s] Oyun tarzi: %s (maia %s, esik %s cp) - %s", self.game_id, self.style.mode,
+                         self.style.maia_elo, self.style.threshold_cp, self.style.reason)
             # Bot yeniden baslarsa devam eden oyunda tekrar selam vermesin
             if not self.greeted and len(event["state"].get("moves", "").split()) < 2:
                 self.api.chat(self.game_id, config.GREETING or messages.pick(messages.GREETINGS))
@@ -249,7 +256,7 @@ class Game(threading.Thread):
 
         my_time = state.get("wtime" if self.is_white else "btime")
         my_inc = state.get("winc" if self.is_white else "binc")
-        result = choose_move(board, my_time, my_inc)
+        result = choose_move(board, my_time, my_inc, self.style)
         r = self.api.move(self.game_id, result.move.uci())
         if r is None or r.status_code != 200:
             log.error("[%s] Hamle gonderilemedi %s: %s", self.game_id, result.move.uci(),
@@ -276,6 +283,7 @@ class Bot:
             log.warning("%s henuz BOT hesabi degil! README'deki 'upgrade' adimini uygulayin.", self.username)
         self.games: dict[str, Game] = {}
         self.lock = threading.Lock()
+        self.matchmaker = Matchmaker(self) if config.AUTO_CHALLENGE else None
 
     def game_ended(self, gid):
         with self.lock:
@@ -322,6 +330,8 @@ class Bot:
 
     def run(self):
         log.info("Bot calisiyor: %s", self.username)
+        if self.matchmaker:
+            self.matchmaker.start()
         while True:
             try:
                 for event in self.api.stream("/api/stream/event"):
@@ -329,7 +339,11 @@ class Bot:
                     if t == "challenge":
                         self.on_challenge(event["challenge"])
                     elif t == "gameStart":
+                        if self.matchmaker:
+                            self.matchmaker.on_game_start()
                         self.start_game(event["game"]["gameId"])
+                    elif t == "challengeDeclined" and self.matchmaker:
+                        self.matchmaker.on_declined(event.get("challenge") or {})
             except Exception as e:  # noqa: BLE001
                 delay = retry_delay(e, 5)
                 log.warning("Olay akisi koptu: %s - %s sn sonra yeniden baglaniliyor", e, delay)

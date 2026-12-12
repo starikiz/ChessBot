@@ -1,0 +1,47 @@
+"""Rakibe gore oyun tarzi (Maia / Stockfish karmasi) secimi.
+
+| Rakip                 | Mod                                   | Esik      |
+|-----------------------|---------------------------------------|-----------|
+| Bot, puanli           | Stockfish ana, Maia uslup             | 0.3 piyon |
+| Bot, puansiz          | Maia en ust seviye + Stockfish kontrol | 2 piyon   |
+| Insan, <= 2000        | Maia (puan + 200) + Stockfish kontrol  | 2 piyon   |
+| Insan, 2000 - 2800    | Maia en ust seviye + Stockfish kontrol | 1 piyon   |
+| Insan, > 2800         | Stockfish ana, Maia uslup             | 0.3 piyon |
+"""
+from dataclasses import dataclass
+
+from . import config
+
+
+@dataclass
+class Style:
+    mode: str            # "maia" veya "stockfish"
+    maia_elo: int
+    opp_elo: int
+    threshold_cp: int
+    speed: str
+    reason: str
+
+    @property
+    def use_book(self) -> bool:
+        # Maia acilislari zaten insan gibi oynar; kitap sadece Stockfish ana modda
+        return self.mode == "stockfish"
+
+
+def pick_style(opponent: dict, rated: bool, speed: str) -> Style:
+    is_bot = opponent.get("title") == "BOT"
+    rating = opponent.get("rating") or 1500
+    top = config.MAIA_TOP_ELO
+
+    if is_bot and rated:
+        return Style("stockfish", top, rating, config.THRESHOLD_STOCKFISH_CP, speed, "bot, puanli")
+    if is_bot:
+        return Style("maia", top, rating, config.THRESHOLD_HIGH_CP, speed, "bot, puansiz")
+    if rating > config.HUMAN_STOCKFISH_ABOVE:
+        return Style("stockfish", top, rating, config.THRESHOLD_STOCKFISH_CP, speed,
+                     f"insan {rating} > {config.HUMAN_STOCKFISH_ABOVE}")
+    if rating > config.HUMAN_STRONG_ABOVE:
+        return Style("maia", top, rating, config.THRESHOLD_MID_CP, speed,
+                     f"insan {rating} > {config.HUMAN_STRONG_ABOVE}")
+    maia_elo = max(1100, min(top, rating + config.HUMAN_ELO_BONUS))
+    return Style("maia", maia_elo, rating, config.THRESHOLD_HIGH_CP, speed, f"insan {rating}")

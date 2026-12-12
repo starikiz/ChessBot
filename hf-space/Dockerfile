@@ -12,13 +12,19 @@ RUN for v in avx2 sse41-popcnt; do \
       && rm -rf sf.tar stockfish; \
     done && chmod +x /opt/stockfish/sf-*
 
-RUN pip install --no-cache-dir "chess>=1.10"
+RUN pip install --no-cache-dir "chess>=1.10" \
+    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0" \
+    && pip install --no-cache-dir "maia2==0.11.0"
+
+# Maia-2 modelleri (blitz + rapid) kurulumda indirilir
+RUN python -c "from maia2 import model; [model.from_pretrained(type=k, device='cpu', save_root='/opt/maia2') for k in ('blitz', 'rapid')]" \
+    && chmod -R a+rX /opt/maia2
 
 # Hugging Face Docker Space'leri 1000 numarali kullaniciyla calistirir
 RUN useradd -m -u 1000 user
 USER user
 WORKDIR /home/user/app
-COPY --chown=user app.py .
+COPY --chown=user app.py maia.py hybrid.py ./
 
 EXPOSE 7860
 CMD ["python", "app.py"]

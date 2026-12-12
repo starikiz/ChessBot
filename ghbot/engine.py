@@ -186,6 +186,39 @@ def _from_hf(board: chess.Board, movetime_ms: int, extra_wait: float = 5.0) -> M
     return MoveResult(move, score, mate)
 
 
+def _from_hf_play(board: chess.Board, movetime_ms: int, extra_wait: float, style) -> MoveResult | None:
+    """Maia + Stockfish karma secim (Hugging Face Space /play)."""
+    if not config.HF_ENGINE_URL or not _hf.available():
+        return None
+    payload = {"fen": board.fen(), "movetime_ms": movetime_ms, "mode": style.mode,
+               "maia_elo": style.maia_elo, "opp_elo": style.opp_elo,
+               "threshold_cp": style.threshold_cp, "speed": style.speed}
+    try:
+        r = _session.post(f"{config.HF_ENGINE_URL}/play", json=payload, headers=hf_headers(),
+                          timeout=movetime_ms / 1000 + extra_wait)
+        if r.status_code in (401, 403):
+            _hf.block(config.HF_COOLDOWN, f"erisim reddedildi ({r.status_code}); HF_TOKEN dogru mu?")
+            return None
+        if r.status_code == 404:  # eski Space surumu: /play yok, saf Stockfish'e dus
+            log.warning("Hugging Face Space'te /play yok; saf Stockfish kullanilacak")
+            return None
+        r.raise_for_status()
+        data = r.json()
+    except Exception as e:  # noqa: BLE001
+        _hf.block(config.HF_COOLDOWN, f"cevap vermedi ({type(e).__name__})")
+        return None
+    move = _legal(board, data.get("move"))
+    if not move:
+        log.warning("Hugging Face /play gecersiz yanit: %s", data)
+        return None
+    cp = data.get("score_cp")
+    score, mate = _score(cp / 100 if cp is not None else None, data.get("mate"))
+    log.info("HF %s: %s [%s] (maia sira %s, olasilik %s, kayip %s cp, eval %s, %s ms)", style.mode,
+             move.uci(), data.get("source"), data.get("maia_rank"), data.get("maia_prob"),
+             data.get("loss_cp"), score, data.get("time_ms"))
+    return MoveResult(move, score, mate)
+
+
 def _from_tablebase(board: chess.Board, timeout: float = 3) -> MoveResult | None:
     """7 ve daha az tasli pozisyonlarda kesin dogru hamle (Lichess oyun sonu tablolari)."""
     if not config.USE_TABLEBASE or len(board.piece_map()) > 7 or board.castling_rights:
@@ -276,7 +309,8 @@ def _local(board: chess.Board) -> chess.Move:
     return best_move
 
 
-def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int | None = None) -> MoveResult:
+def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int | None = None,
+                style=None) -> MoveResult:
     """Verilen pozisyon icin en iyi hamleyi (ve biliniyorsa puanini) dondurur."""
     legal = list(board.legal_moves)
     if len(legal) == 1:
@@ -285,7 +319,7 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
     low_time = my_time_ms is not None and my_time_ms < 15_000
     very_low = my_time_ms is not None and my_time_ms < 4_000
 
-    if not very_low:
+    if not very_low and (style is None or style.use_book):
         move = _from_book(board)
         if move:
             log.info("Acilis kitabi: %s", move.uci())
@@ -301,7 +335,11 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
     if my_time_ms is None or my_time_ms > 3_000:
         # ag gecikmesi icin ek bekleme: en fazla 5 sn, sure azken daha az
         extra = 5.0 if my_time_ms is None else max(1.0, min(5.0, my_time_ms / 1000 / 20))
-        result = _from_hf(board, movetime_ms, extra)
+        result = None
+        if style is not None:
+            result = _from_hf_play(board, movetime_ms, extra, style)
+        if result is None:
+            result = _from_hf(board, movetime_ms, extra)
         if result:
             return result
 

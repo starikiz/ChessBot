@@ -10,6 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import chess
 import chess.engine
 
+import hybrid
+import maia
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("sf-api")
 
@@ -63,26 +66,35 @@ class Engine:
         self.name = self.engine.id.get("name", self.path)
         log.info("%s hazir (%s, %s cekirdek, %s MB hash)", self.name, self.path, THREADS, HASH_MB)
 
+    def _run(self, fn):
+        """Motor uzerinde bir islem calistirir; motor coktuyse yeniden baslatir. Kilit disaridan tutulur."""
+        for attempt in range(2):
+            try:
+                return fn(self.engine)
+            except chess.engine.EngineError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.warning("Motor hatasi, yeniden baslatiliyor: %s", e)
+                try:
+                    self.engine.quit()
+                except Exception:  # noqa: BLE001
+                    pass
+                self._start()
+                if attempt:
+                    raise
+
     def move(self, board: chess.Board, movetime_ms: int, depth: int | None):
         limit = chess.engine.Limit(time=movetime_ms / 1000, depth=depth)
         with self.lock:  # tek motor, istekler sirayla
-            for attempt in range(2):
-                try:
-                    return self.engine.play(board, limit, info=chess.engine.INFO_ALL)
-                except chess.engine.EngineError:
-                    raise
-                except Exception as e:  # noqa: BLE001 - motor coktuyse yeniden baslat
-                    log.warning("Motor hatasi, yeniden baslatiliyor: %s", e)
-                    try:
-                        self.engine.quit()
-                    except Exception:  # noqa: BLE001
-                        pass
-                    self._start()
-                    if attempt:
-                        raise
+            return self._run(lambda e: e.play(board, limit, info=chess.engine.INFO_ALL))
+
+    def analyse(self, board: chess.Board, seconds: float, multipv: int = 1, root_moves=None):
+        limit = chess.engine.Limit(time=max(0.02, seconds))
+        return self._run(lambda e: e.analyse(board, limit, multipv=multipv, root_moves=root_moves))
 
 
 ENGINE = Engine()
+MAIA = maia.Maia()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,17 +110,21 @@ class Handler(BaseHTTPRequestHandler):
         return not API_KEY or self.headers.get("X-Api-Key") == API_KEY
 
     def do_GET(self):
-        self._send(200, {"status": "ok", "engine": ENGINE.name, "threads": THREADS, "hash_mb": HASH_MB})
+        self._send(200, {"status": "ok", "engine": ENGINE.name, "threads": THREADS, "hash_mb": HASH_MB,
+                         "maia": MAIA.status()})
 
     def do_HEAD(self):
         self.send_response(200)
         self.end_headers()
 
     def do_POST(self):
-        if self.path.rstrip("/") != "/move":
+        path = self.path.rstrip("/")
+        if path not in ("/move", "/play"):
             return self._send(404, {"error": "not found"})
         if not self._authorized():
             return self._send(401, {"error": "unauthorized"})
+        if path == "/play":
+            return self._play()
         try:
             length = int(self.headers.get("Content-Length", "0"))
             req = json.loads(self.rfile.read(length) or b"{}")
@@ -141,6 +157,37 @@ class Handler(BaseHTTPRequestHandler):
             "time_ms": int((time.monotonic() - t0) * 1000),
             "engine": ENGINE.name,
         })
+
+    def _play(self):
+        """Maia + Stockfish karma hamle secimi. Ayrinti: hybrid.py"""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length) or b"{}")
+            board = chess.Board(req["fen"])
+            if not board.is_valid() or board.is_game_over():
+                raise ValueError("gecersiz ya da bitmis pozisyon")
+            opts = hybrid.Options(
+                mode=req.get("mode", "maia"),
+                maia_elo=int(req.get("maia_elo", 1900)),
+                opp_elo=int(req.get("opp_elo", 1500)),
+                threshold_cp=int(req.get("threshold_cp", 200)),
+                movetime_ms=max(50, min(MAX_MOVETIME_MS, int(req.get("movetime_ms", 2000)))),
+                speed=req.get("speed", "rapid"),
+            )
+        except Exception as e:  # noqa: BLE001
+            return self._send(400, {"error": f"gecersiz istek: {e}"})
+        t0 = time.monotonic()
+        try:
+            with ENGINE.lock:
+                out = hybrid.choose(board, opts, ENGINE, MAIA)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Karma secim hatasi")
+            return self._send(500, {"error": str(e)})
+        out["time_ms"] = int((time.monotonic() - t0) * 1000)
+        out["engine"] = ENGINE.name
+        log.info("play %s elo=%s esik=%s -> %s (%s)", opts.mode, opts.maia_elo, opts.threshold_cp,
+                 out.get("move"), out.get("source"))
+        self._send(200, out)
 
     def log_message(self, fmt, *args):
         log.info("%s %s", self.address_string(), fmt % args)
