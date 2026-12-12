@@ -10,7 +10,8 @@ Her hamlede sırayla şunları dener:
 2. **chess-api.com**: Stockfish, derinlik 18 (ücretsiz sürümün sınırı, yaklaşık 2750 ELO). Süre azalınca derinliği otomatik düşürür.
 3. **stockfish.online**: chess-api yanıt vermezse kullanılır. Stockfish, derinlik en fazla 15. Çok sık istek gelince geçici olarak engelliyor; bu olursa bot onu 60 saniye kullanmıyor.
 4. **Lichess bulut analizi**: İki Stockfish servisi de yanıt vermezse kullanılır.
-5. **Yerel yedek motor**: Hiçbir servis çalışmazsa, süre bitip oyunu kaybetmemek için basit bir hamle seçer.
+5. **Sunucu içi Stockfish**: Dockerfile sunucuya Stockfish kurar. Dış servislerden sonuç gelmezse hamleyi sunucudaki Stockfish hesaplar (hamle başına kalan sürenin 1/40'ı, en fazla 3 saniye). Yaklaşık 150 MB RAM kullanır.
+6. **Basit yedek motor**: Hiçbir servis çalışmazsa, süre bitip oyunu kaybetmemek için basit bir hamle seçer.
 
 Standart satranç ve özel pozisyon oyunlarını kabul eder. Bullet, blitz, rapid ve classical tempolarda oynar, aynı anda en fazla 2 oyun açar. Bunların hepsi ayarlardan değiştirilebilir.
 
@@ -78,6 +79,10 @@ python -m ghbot.bot
 | `SFO_DEPTH` | `15` | stockfish.online derinliği (en fazla 15) |
 | `ENGINE_TIMEOUT` | `4` | Bir motor servisine hamle başına en fazla kaç saniye beklenir (süre azalınca kısalır) |
 | `ENGINE_COOLDOWN` | `300` | Cevap vermeyen servis kaç saniye devre dışı kalır |
+| `USE_LOCAL_STOCKFISH` | `true` | Sunucu içi Stockfish'i kullan |
+| `STOCKFISH_MAX_TIME_MS` | `3000` | Sunucu içi Stockfish'in hamle başına en fazla düşünme süresi |
+| `STOCKFISH_HASH_MB` | `16` | Stockfish hafıza tablosu (MB) |
+| `STOCKFISH_PATH` | otomatik | Stockfish programının yolu |
 | `MAX_GAMES` | `2` | Aynı anda en fazla kaç oyun |
 | `ALLOWED_SPEEDS` | `bullet,blitz,rapid,classical` | Kabul edilen tempolar |
 | `ACCEPT_RATED` / `ACCEPT_CASUAL` | `true` | Puanlı / puansız davetler |

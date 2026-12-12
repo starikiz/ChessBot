@@ -5,7 +5,8 @@ Sirasiyla denenir:
   2. chess-api.com (Stockfish, ucretsiz)
   3. stockfish.online (Stockfish, ucretsiz, derinlik en fazla 15)
   4. Lichess bulut analizi (cloud-eval)
-  5. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
+  5. Sunucunun icindeki Stockfish
+  6. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
 """
 import logging
 import random
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 import chess
 import requests
 
-from . import config
+from . import config, local_stockfish
 
 
 @dataclass
@@ -250,5 +251,13 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None) -> MoveResult
     if result:
         log.info("Lichess cloud-eval: %s", result.move.uci())
         return result
+
+    local = local_stockfish.analyse(board, my_time_ms)
+    if local:
+        move, score, mate = local
+        if mate is not None:
+            score = (100 - abs(mate)) * (1 if mate > 0 else -1)
+        log.info("Sunucu ici Stockfish: %s (eval %s, mat %s)", move.uci(), score, mate)
+        return MoveResult(move, score, mate)
 
     return MoveResult(_local(board))
