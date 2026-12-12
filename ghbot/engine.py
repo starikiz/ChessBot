@@ -134,13 +134,19 @@ def hf_headers() -> dict:
     return headers
 
 
+def _history(board: chess.Board) -> dict:
+    """Hugging Face'e pozisyonla birlikte hamle gecmisi: Stockfish uc kez tekrari gorebilsin."""
+    root = board.root()
+    return {"fen": board.fen(), "start_fen": root.fen(), "moves": [m.uci() for m in board.move_stack]}
+
+
 def _from_hf(board: chess.Board, movetime_ms: int, extra_wait: float = 5.0) -> MoveResult | None:
     """Hugging Face Space'teki guclu Stockfish'e sorar."""
     if not config.HF_ENGINE_URL or not _hf.available():
         return None
     try:
         r = _session.post(f"{config.HF_ENGINE_URL}/move",
-                          json={"fen": board.fen(), "movetime_ms": movetime_ms},
+                          json={**_history(board), "movetime_ms": movetime_ms},
                           headers=hf_headers(), timeout=movetime_ms / 1000 + extra_wait)
         if r.status_code in (401, 403, 404):
             _hf.block(config.HF_COOLDOWN, f"erisim reddedildi ({r.status_code}); HF_TOKEN dogru mu?")
@@ -165,7 +171,7 @@ def _from_hf_play(board: chess.Board, movetime_ms: int, extra_wait: float, style
     """Maia + Stockfish karma secim (Hugging Face Space /play)."""
     if not config.HF_ENGINE_URL or not _hf.available():
         return None
-    payload = {"fen": board.fen(), "movetime_ms": movetime_ms, "mode": style.mode,
+    payload = {**_history(board), "movetime_ms": movetime_ms, "mode": style.mode,
                "maia_elo": style.maia_elo, "opp_elo": style.opp_elo,
                "threshold_cp": style.threshold_cp, "speed": style.speed}
     try:

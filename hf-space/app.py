@@ -97,6 +97,25 @@ ENGINE = Engine()
 MAIA = maia.Maia()
 
 
+def build_board(req: dict) -> chess.Board:
+    """Pozisyonu hamle gecmisiyle kurar (start_fen + moves). Stockfish boylece uc kez tekrari
+    bilir: ondeyken tekrardan kacinir, gerideyken tekrarla beraberligi kurtarabilir.
+    Gecmis yoksa ya da tutmuyorsa sadece fen kullanilir."""
+    fen = req["fen"]
+    moves = req.get("moves")
+    if moves:
+        try:
+            board = chess.Board(req.get("start_fen") or chess.STARTING_FEN)
+            for uci in moves:
+                board.push_uci(uci)
+            if board.fen().split()[:4] == fen.split()[:4]:
+                return board
+            log.warning("Hamle gecmisi fen ile uyusmuyor; sadece fen kullaniliyor")
+        except ValueError as e:
+            log.warning("Hamle gecmisi okunamadi (%s); sadece fen kullaniliyor", e)
+    return chess.Board(fen)
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, payload: dict):
         body = json.dumps(payload).encode()
@@ -128,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             req = json.loads(self.rfile.read(length) or b"{}")
-            board = chess.Board(req["fen"])
+            board = build_board(req)
             if not board.is_valid():
                 raise ValueError("gecersiz pozisyon")
             movetime = max(10, min(MAX_MOVETIME_MS, int(req.get("movetime_ms", 2000))))
@@ -163,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             req = json.loads(self.rfile.read(length) or b"{}")
-            board = chess.Board(req["fen"])
+            board = build_board(req)
             if not board.is_valid() or board.is_game_over():
                 raise ValueError("gecersiz ya da bitmis pozisyon")
             opts = hybrid.Options(
