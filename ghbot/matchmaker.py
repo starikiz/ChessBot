@@ -16,6 +16,7 @@ class Matchmaker(threading.Thread):
         self.bot = bot
         self.last_challenged: dict[str, float] = {}   # bot id -> son davet zamani
         self.pending_until = 0.0                        # gonderilen davetin cevabi beklenirken
+        self.pending_id: str | None = None              # cevap bekleyen davetin kimligi
         self.paused_until = 0.0                         # hiz siniri vb. durumda bekleme
 
     # Bot.run icindeki olay akisindan cagrilir
@@ -23,9 +24,19 @@ class Matchmaker(threading.Thread):
         dest = (challenge.get("destUser") or {}).get("id")
         log.info("Otomatik davet reddedildi: %s (%s)", dest, challenge.get("declineReason", "-"))
         self.pending_until = 0.0
+        self.pending_id = None
 
     def on_game_start(self) -> None:
         self.pending_until = 0.0
+        self.pending_id = None
+
+    def cancel_pending(self) -> None:
+        """Cevapsiz kalan davet iptal edilir; yoksa gec kabul edilip ikinci bir mac baslatabilir."""
+        cid, self.pending_id = self.pending_id, None
+        if not cid:
+            return
+        r = self.bot.api.post(f"/api/challenge/{cid}/cancel")
+        log.info("Cevapsiz davet iptal edildi: %s (%s)", cid, getattr(r, "status_code", "-"))
 
     def run(self):
         log.info("Otomatik bot eslestirme acik: %s+%s (%%%s ihtimalle %s+%s), %s",
@@ -44,8 +55,11 @@ class Matchmaker(threading.Thread):
         if now < self.paused_until or now < self.pending_until:
             return
         with self.bot.lock:
-            if self.bot.games:  # oyun varken yeni davet yok; insanlara yer kalsin
-                return
+            busy = bool(self.bot.games)
+        if busy:  # oyun varken yeni davet yok; insanlara yer kalsin
+            self.pending_id = None
+            return
+        self.cancel_pending()
 
         fast = (config.AUTO_CLOCK_LIMIT, config.AUTO_CLOCK_INC, config.AUTO_PERF)
         slow = (config.AUTO_SLOW_LIMIT, config.AUTO_SLOW_INC, config.AUTO_SLOW_PERF)
@@ -118,6 +132,10 @@ class Matchmaker(threading.Thread):
             log.info("Otomatik davet gonderildi: %s (%s %s), %s+%s", target.get("username", tid),
                      perf_name, rating, limit // 60, inc)
             self.pending_until = time.monotonic() + 30
+            try:
+                self.pending_id = (r.json().get("challenge") or r.json()).get("id")
+            except (ValueError, AttributeError):
+                self.pending_id = None
             return "ok"
         if r.status_code == 429:
             log.warning("Davet hiz siniri (429); 10 dk bekleniyor")
