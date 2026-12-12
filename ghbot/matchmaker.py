@@ -58,8 +58,11 @@ class Matchmaker(threading.Thread):
             spread = config.AUTO_RATING_RANGE * (2 if provisional else 1)
             candidates = self.pick_bots(bots, my_rating, spread, perf_name)
             if candidates:
-                target = random.choice(candidates[:10])
-                self.challenge(target, limit, inc, perf_name)
+                pool = candidates[:10]
+                random.shuffle(pool)
+                for target in pool[:5]:  # rakibin gunluk siniri doluysa siradakini dene
+                    if self.challenge(target, limit, inc, perf_name) != "skip":
+                        return
                 return
             log.info("Uygun cevrimici bot yok (%s, puanim %s, -%s/+%s)", perf_name, my_rating,
                      spread, config.AUTO_MAX_ABOVE)
@@ -97,7 +100,8 @@ class Matchmaker(threading.Thread):
         out.sort(key=lambda x: x[0])
         return [b for _, b in out]
 
-    def challenge(self, target: dict, limit: int, inc: int, perf_name: str) -> None:
+    def challenge(self, target: dict, limit: int, inc: int, perf_name: str) -> str:
+        """"ok", "skip" (bu bota simdi davet atilamaz, baskasini dene) veya "stop" dondurur."""
         tid = target["id"]
         self.last_challenged[tid] = time.monotonic()
         rating = ((target.get("perfs") or {}).get(perf_name) or {}).get("rating")
@@ -109,17 +113,33 @@ class Matchmaker(threading.Thread):
             "variant": "standard",
         })
         if r is None:
-            return
+            return "stop"
         if r.status_code == 200:
             log.info("Otomatik davet gonderildi: %s (%s %s), %s+%s", target.get("username", tid),
                      perf_name, rating, limit // 60, inc)
             self.pending_until = time.monotonic() + 30
-        elif r.status_code == 429:
+            return "ok"
+        if r.status_code == 429:
             log.warning("Davet hiz siniri (429); 10 dk bekleniyor")
             self.paused_until = time.monotonic() + 600
-        else:
-            text = r.text[:200]
-            log.warning("Davet gonderilemedi %s: %s %s", tid, r.status_code, text)
-            if "limit" in text.lower():  # Lichess'in bot-bot oyun siniri
-                log.warning("Bot oyun siniri dolmus olabilir; 1 saat bekleniyor")
-                self.paused_until = time.monotonic() + 3600
+            return "stop"
+        text = r.text[:300]
+        try:
+            body = r.json()
+        except ValueError:
+            body = {}
+        error = str(body.get("error", text))
+        wait = int((body.get("ratelimit") or {}).get("seconds") or 3600)
+        name = (target.get("username") or tid).lower()
+        if body.get("ratelimit") and name in error.lower() and self.bot.my_id not in error.lower():
+            # Sinir rakip botun: onu bekleme suresi boyunca atla, hemen baska bot dene
+            log.info("%s bugunluk bot mac sinirinda; atlaniyor, baska bot deneniyor", target.get("username", tid))
+            self.last_challenged[tid] = time.monotonic() + wait
+            return "skip"
+        log.warning("Davet gonderilemedi %s: %s %s", tid, r.status_code, text)
+        if body.get("ratelimit") or "limit" in error.lower():  # bizim bot-bot oyun sinirimiz
+            wait = min(wait, 6 * 3600)
+            log.warning("Bot oyun siniri dolmus; %s dk bekleniyor", wait // 60)
+            self.paused_until = time.monotonic() + wait
+            return "stop"
+        return "skip"
