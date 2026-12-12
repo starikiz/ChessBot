@@ -16,6 +16,14 @@ from . import messages
 log = logging.getLogger("ghbot")
 
 
+def retry_delay(error: Exception, default: float) -> float:
+    """Lichess 429 (cok fazla istek) dondururse en az bir dakika beklenmeli."""
+    response = getattr(error, "response", None)
+    if response is not None and response.status_code == 429:
+        return 60
+    return default
+
+
 class Lichess:
     def __init__(self, token: str):
         self.s = requests.Session()
@@ -122,8 +130,10 @@ class Game(threading.Thread):
                             return
                     return
                 except requests.RequestException as e:
-                    log.warning("[%s] oyun akisi koptu: %s", self.game_id, e)
-                    time.sleep(2)
+                    delay = retry_delay(e, 2)
+                    log.warning("[%s] oyun akisi koptu: %s - %s sn sonra yeniden baglaniliyor",
+                                self.game_id, e, delay)
+                    time.sleep(delay)
         finally:
             self.on_end(self.game_id)
 
@@ -321,8 +331,9 @@ class Bot:
                     elif t == "gameStart":
                         self.start_game(event["game"]["gameId"])
             except Exception as e:  # noqa: BLE001
-                log.warning("Olay akisi koptu: %s - 5 sn sonra yeniden baglaniliyor", e)
-                time.sleep(5)
+                delay = retry_delay(e, 5)
+                log.warning("Olay akisi koptu: %s - %s sn sonra yeniden baglaniliyor", e, delay)
+                time.sleep(delay)
 
 
 class _Health(BaseHTTPRequestHandler):
