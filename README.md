@@ -40,7 +40,11 @@ yeniden başlasa da kaybolmaz. Logda görünür: `insan 1500, gecmis 0G 1B 2M ->
 
 ### Otomatik bot maçları
 
-Bot boştayken dakikada bir kontrol eder ve çevrimiçi, puanı kendisine yakın bir bota **3+2 puanlı** davet gönderir (aynı bota en fazla saatte bir). Oyun sürerken davet göndermez; insanların davetleri için yer kalır.
+Bot boştayken dakikada bir kontrol eder ve çevrimiçi bir bota **puanlı** davet gönderir (aynı bota en fazla saatte bir). Oyun sürerken davet göndermez; insanların davetleri için yer kalır.
+
+- **Tempo:** genelde **3+2**, davetlerin **%20'si 10+5** (yavaş tempoya uygun bot yoksa 3+2'ye döner).
+- **Rakip seçimi:** puanı kendisinden en fazla 300 düşük, en fazla 100 yüksek botlar; kendi puanının **150 altına** en yakın olanlar tercih edilir (biraz daha zayıf rakipler, daha çok galibiyet).
+- **Düşünme süresi:** puanlı bot maçlarında hamle başına en fazla **8 sn** (3+2), yavaş tempoda en fazla **15 sn**. Süre azaldıkça otomatik kısalır (kalan sürenin 1/30'u + artış, en fazla kalan sürenin 1/4'ü).
 
 ## Sohbet ve teklifler
 
@@ -120,7 +124,11 @@ python -m ghbot.bot
 | `AUTO_CHALLENGE` | `true` | Boştayken botlara otomatik davet |
 | `AUTO_CLOCK_LIMIT` / `AUTO_CLOCK_INC` | `180` / `2` | Otomatik maç temposu (saniye) |
 | `AUTO_RATED` | `true` | Otomatik maçlar puanlı |
-| `AUTO_RATING_RANGE` | `300` | Rakip puan farkı (puan geçiciyse 2 katı) |
+| `AUTO_RATING_RANGE` | `300` | Rakip en fazla bu kadar düşük olabilir (puan geçiciyse 2 katı) |
+| `AUTO_MAX_ABOVE` / `AUTO_TARGET_BELOW` | `100` / `150` | Rakip en fazla bu kadar yüksek; tercih edilen rakip puanı = puanım − 150 |
+| `AUTO_SLOW_CHANCE` | `20` | Davetlerin yüzde kaçı yavaş tempo |
+| `AUTO_SLOW_LIMIT` / `AUTO_SLOW_INC` | `600` / `5` | Yavaş tempo (saniye) |
+| `BOT_RATED_THINK_MS` / `BOT_RATED_SLOW_THINK_MS` | `8000` / `15000` | Puanlı bot maçlarında hamle başına en fazla düşünme (hızlı / yavaş tempo) |
 | `USE_TABLEBASE` | `true` | 7 ve daha az taşta Lichess oyun sonu tablolarını kullan |
 | `USE_LOCAL_STOCKFISH` | `true` | Sunucu içi Stockfish'i kullan |
 | `STOCKFISH_MAX_TIME_MS` | `5000` | Sunucu içi Stockfish'in hamle başına en fazla düşünme süresi |

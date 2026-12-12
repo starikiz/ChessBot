@@ -70,14 +70,22 @@ except Exception:  # noqa: BLE001
     atexit.register(shutdown)
 
 
-def think_time(my_time_ms: int | None, inc_ms: int | None = None) -> float:
-    """Hamle basina dusunme suresi (saniye): kalan surenin 1/40'i + artisin %80'i,
-    en fazla STOCKFISH_MAX_TIME. Kalan sureden asla fazla harcamaz."""
+def think_time(my_time_ms: int | None, inc_ms: int | None = None, max_time: float | None = None) -> float:
+    """Hamle basina dusunme suresi (saniye), kalan sureden asla fazla harcamaz.
+
+    Normal: kalan surenin 1/40'i + artisin %80'i, en fazla STOCKFISH_MAX_TIME.
+    max_time verilirse (puanli bot maclari): kalan surenin 1/30'u + artisin tamami,
+    en fazla max_time.
+    """
+    if max_time is None:
+        cap, divisor, inc_share = config.STOCKFISH_MAX_TIME, 40, 0.8
+    else:
+        cap, divisor, inc_share = max_time, 30, 1.0
     if my_time_ms is None:
-        return config.STOCKFISH_MAX_TIME
-    budget = my_time_ms / 1000 / 40 + (inc_ms or 0) / 1000 * 0.8
+        return cap
+    budget = my_time_ms / 1000 / divisor + (inc_ms or 0) / 1000 * inc_share
     budget = min(budget, my_time_ms / 1000 / 4)  # sure cok azsa guvenlik payi
-    return max(0.05, min(config.STOCKFISH_MAX_TIME, budget))
+    return max(0.05, min(cap, budget))
 
 
 def analyse(board: chess.Board, my_time_ms: int | None, inc_ms: int | None = None):

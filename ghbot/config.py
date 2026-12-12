@@ -62,6 +62,17 @@ AUTO_PERF = os.getenv("AUTO_PERF", "blitz")          # puan karsilastirmasi icin
 AUTO_RATING_RANGE = _int("AUTO_RATING_RANGE", 300)   # +- puan farki (puanim gecici ise 2 kati)
 AUTO_INTERVAL = _int("AUTO_INTERVAL", 60)            # kac saniyede bir kontrol
 AUTO_SAME_BOT_COOLDOWN = _int("AUTO_SAME_BOT_COOLDOWN", 3600)  # ayni bota tekrar davet araligi
+# Rakip secimi: biraz daha zayif botlar tercih edilir
+AUTO_TARGET_BELOW = _int("AUTO_TARGET_BELOW", 150)   # hedef rakip puani = benim puanim - 150
+AUTO_MAX_ABOVE = _int("AUTO_MAX_ABOVE", 100)         # benden en fazla 100 puan yuksek bot
+# Ara sira yavas tempo
+AUTO_SLOW_CHANCE = _int("AUTO_SLOW_CHANCE", 20)      # davetlerin %20'si yavas tempo
+AUTO_SLOW_LIMIT = _int("AUTO_SLOW_LIMIT", 600)       # 10 dk
+AUTO_SLOW_INC = _int("AUTO_SLOW_INC", 5)             # +5 sn
+AUTO_SLOW_PERF = os.getenv("AUTO_SLOW_PERF", "rapid")
+# Puanli bot maclarinda daha uzun dusunme (en fazla)
+BOT_RATED_THINK_MS = _int("BOT_RATED_THINK_MS", 8000)          # blitz/bullet
+BOT_RATED_SLOW_THINK_MS = _int("BOT_RATED_SLOW_THINK_MS", 15000)  # rapid/classical
 
 # Maia + Stockfish karma oyun tarzi (ayrinti: ghbot/style.py)
 USE_STYLE = _bool("USE_STYLE", True)

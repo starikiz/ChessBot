@@ -28,8 +28,9 @@ class Matchmaker(threading.Thread):
         self.pending_until = 0.0
 
     def run(self):
-        log.info("Otomatik bot eslestirme acik: %s+%s, %s", config.AUTO_CLOCK_LIMIT, config.AUTO_CLOCK_INC,
-                 "puanli" if config.AUTO_RATED else "puansiz")
+        log.info("Otomatik bot eslestirme acik: %s+%s (%%%s ihtimalle %s+%s), %s",
+                 config.AUTO_CLOCK_LIMIT, config.AUTO_CLOCK_INC, config.AUTO_SLOW_CHANCE,
+                 config.AUTO_SLOW_LIMIT, config.AUTO_SLOW_INC, "puanli" if config.AUTO_RATED else "puansiz")
         time.sleep(30)  # acilista mevcut oyunlarin baglanmasini bekle
         while True:
             try:
@@ -46,57 +47,72 @@ class Matchmaker(threading.Thread):
             if self.bot.games:  # oyun varken yeni davet yok; insanlara yer kalsin
                 return
 
-        my_rating, provisional = self.my_rating()
-        spread = config.AUTO_RATING_RANGE * (2 if provisional else 1)
-        candidates = self.online_bots(my_rating, spread)
-        if not candidates:
-            log.info("Uygun cevrimici bot yok (puanim %s +- %s)", my_rating, spread)
-            return
-        target = random.choice(candidates[:10])
-        self.challenge(target)
+        fast = (config.AUTO_CLOCK_LIMIT, config.AUTO_CLOCK_INC, config.AUTO_PERF)
+        slow = (config.AUTO_SLOW_LIMIT, config.AUTO_SLOW_INC, config.AUTO_SLOW_PERF)
+        tempos = [slow, fast] if random.randrange(100) < config.AUTO_SLOW_CHANCE else [fast]
 
-    def my_rating(self) -> tuple[int, bool]:
         acc = self.bot.api.account()
-        perf = (acc.get("perfs") or {}).get(config.AUTO_PERF) or {}
+        bots = self.fetch_online()
+        for limit, inc, perf_name in tempos:  # yavas tempoya uygun bot yoksa hizliya don
+            my_rating, provisional = self.my_rating(acc, perf_name)
+            spread = config.AUTO_RATING_RANGE * (2 if provisional else 1)
+            candidates = self.pick_bots(bots, my_rating, spread, perf_name)
+            if candidates:
+                target = random.choice(candidates[:10])
+                self.challenge(target, limit, inc, perf_name)
+                return
+            log.info("Uygun cevrimici bot yok (%s, puanim %s, -%s/+%s)", perf_name, my_rating,
+                     spread, config.AUTO_MAX_ABOVE)
+
+    @staticmethod
+    def my_rating(acc: dict, perf_name: str) -> tuple[int, bool]:
+        perfs = acc.get("perfs") or {}
+        perf = perfs.get(perf_name) or {}
+        if not perf.get("games"):  # bu tempoda hic oyun yoksa blitz puanini kullan
+            perf = perfs.get(config.AUTO_PERF) or perf
         return int(perf.get("rating", 1500)), bool(perf.get("prov", True))
 
-    def online_bots(self, my_rating: int, spread: int) -> list[dict]:
+    def fetch_online(self) -> list[dict]:
         r = self.bot.api.get("/api/bot/online", params={"nb": 200}, timeout=30)
         r.raise_for_status()
+        return [json.loads(line) for line in r.text.splitlines() if line.strip()]
+
+    def pick_bots(self, bots: list[dict], my_rating: int, spread: int, perf_name: str) -> list[dict]:
+        """Puani [benim - spread, benim + AUTO_MAX_ABOVE] arasindaki botlar; benim puanimin
+        AUTO_TARGET_BELOW kadar altina en yakin olanlar once (biraz daha zayiflar tercih edilir)."""
         now = time.monotonic()
+        target_rating = my_rating - config.AUTO_TARGET_BELOW
         out = []
-        for line in r.text.splitlines():
-            if not line.strip():
-                continue
-            b = json.loads(line)
+        for b in bots:
             if b["id"] == self.bot.my_id or b.get("tosViolation") or b.get("disabled"):
                 continue
             if now - self.last_challenged.get(b["id"], -1e9) < config.AUTO_SAME_BOT_COOLDOWN:
                 continue
-            perf = (b.get("perfs") or {}).get(config.AUTO_PERF) or {}
+            perf = (b.get("perfs") or {}).get(perf_name) or {}
             if not perf or perf.get("prov") or perf.get("games", 0) < 50:
                 continue  # yeni / belirsiz puanli botlari atla
-            diff = abs(perf["rating"] - my_rating)
-            if diff <= spread:
-                out.append((diff, b))
+            rating = perf["rating"]
+            if my_rating - spread <= rating <= my_rating + config.AUTO_MAX_ABOVE:
+                out.append((abs(rating - target_rating), b))
         out.sort(key=lambda x: x[0])
         return [b for _, b in out]
 
-    def challenge(self, target: dict) -> None:
+    def challenge(self, target: dict, limit: int, inc: int, perf_name: str) -> None:
         tid = target["id"]
         self.last_challenged[tid] = time.monotonic()
-        rating = ((target.get("perfs") or {}).get(config.AUTO_PERF) or {}).get("rating")
+        rating = ((target.get("perfs") or {}).get(perf_name) or {}).get("rating")
         r = self.bot.api.post(f"/api/challenge/{tid}", data={
             "rated": "true" if config.AUTO_RATED else "false",
-            "clock.limit": config.AUTO_CLOCK_LIMIT,
-            "clock.increment": config.AUTO_CLOCK_INC,
+            "clock.limit": limit,
+            "clock.increment": inc,
             "color": "random",
             "variant": "standard",
         })
         if r is None:
             return
         if r.status_code == 200:
-            log.info("Otomatik davet gonderildi: %s (%s)", target.get("username", tid), rating)
+            log.info("Otomatik davet gonderildi: %s (%s %s), %s+%s", target.get("username", tid),
+                     perf_name, rating, limit // 60, inc)
             self.pending_until = time.monotonic() + 30
         elif r.status_code == 429:
             log.warning("Davet hiz siniri (429); 10 dk bekleniyor")

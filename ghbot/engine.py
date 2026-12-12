@@ -331,7 +331,8 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
         return result
 
     # 1) Hugging Face'teki guclu Stockfish (dusunme suresi saate gore)
-    movetime_ms = int(local_stockfish.think_time(my_time_ms, inc_ms) * 1000)
+    max_think = getattr(style, "max_think", None)
+    movetime_ms = int(local_stockfish.think_time(my_time_ms, inc_ms, max_think) * 1000)
     if my_time_ms is None or my_time_ms > 3_000:
         # ag gecikmesi icin ek bekleme: en fazla 5 sn, sure azken daha az
         extra = 5.0 if my_time_ms is None else max(1.0, min(5.0, my_time_ms / 1000 / 20))

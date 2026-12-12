@@ -23,6 +23,7 @@ class Style:
     threshold_cp: int
     speed: str
     reason: str
+    max_think: float | None = None   # saniye; None = normal dusunme suresi
 
     @property
     def use_book(self) -> bool:
@@ -37,7 +38,9 @@ def pick_style(opponent: dict, rated: bool, speed: str, bonus: int = 0, bonus_no
     top = config.MAIA_TOP_ELO
 
     if is_bot and rated:
-        return Style("stockfish", top, rating, config.THRESHOLD_STOCKFISH_CP, speed, "bot, puanli")
+        slow = speed in ("rapid", "classical", "correspondence")
+        think = (config.BOT_RATED_SLOW_THINK_MS if slow else config.BOT_RATED_THINK_MS) / 1000
+        return Style("stockfish", top, rating, config.THRESHOLD_STOCKFISH_CP, speed, "bot, puanli", think)
     if is_bot:
         return Style("maia", top, rating, config.THRESHOLD_HIGH_CP, speed, "bot, puansiz")
     if rating > config.HUMAN_STOCKFISH_ABOVE:
