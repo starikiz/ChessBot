@@ -1,0 +1,40 @@
+"""Ortam degiskenlerinden ayarlari okur."""
+import os
+
+
+def _bool(name: str, default: bool) -> bool:
+    val = os.getenv(name)
+    if val is None:
+        return default
+    return val.strip().lower() in ("1", "true", "yes", "evet", "on")
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, default))
+    except ValueError:
+        return default
+
+
+LICHESS_TOKEN = os.getenv("LICHESS_TOKEN", "").strip()
+LICHESS_URL = os.getenv("LICHESS_URL", "https://lichess.org").rstrip("/")
+
+ENGINE_URL = os.getenv("ENGINE_URL", "https://chess-api.com/v1")
+ENGINE_DEPTH = min(_int("ENGINE_DEPTH", 18), 18)
+ENGINE_THINK_MS = min(_int("ENGINE_THINK_MS", 100), 100)
+ENGINE_TIMEOUT = _int("ENGINE_TIMEOUT", 10)
+
+MAX_GAMES = max(1, _int("MAX_GAMES", 2))
+ALLOWED_SPEEDS = {
+    s.strip() for s in os.getenv("ALLOWED_SPEEDS", "bullet,blitz,rapid,classical").split(",") if s.strip()
+}
+ALLOWED_VARIANTS = {"standard", "fromPosition"}
+ACCEPT_RATED = _bool("ACCEPT_RATED", True)
+ACCEPT_CASUAL = _bool("ACCEPT_CASUAL", True)
+ACCEPT_BOTS = _bool("ACCEPT_BOTS", True)
+USE_BOOK = _bool("USE_BOOK", True)
+
+GREETING = os.getenv("GREETING", "Merhaba! Ben GHBot. Iyi oyunlar!")
+GOODBYE = os.getenv("GOODBYE", "Oyun icin tesekkurler!")
+
+PORT = _int("PORT", 8080)

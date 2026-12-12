@@ -1,0 +1,62 @@
+# GHBot ♟️
+
+Lichess'te oynayan bir satranç botu. Hamleleri ücretsiz [chess-api.com](https://chess-api.com/) (Stockfish) üzerinden hesaplar, [kerit.cloud](https://kerit.cloud) üzerinde Docker ile çalışır.
+
+## Nasıl oynar?
+
+Her hamlede sırayla şunları dener:
+
+1. **Açılış kitabı**: İlk 16 yarım hamlede Lichess usta oyunları veritabanından popüler hamleler seçer.
+2. **chess-api.com**: Stockfish, derinlik 18 (ücretsiz sürümün sınırı, yaklaşık 2750 ELO). Süre azalınca derinliği otomatik düşürür.
+3. **Lichess bulut analizi**: chess-api yanıt vermezse kullanılır.
+4. **Yerel yedek motor**: Hiçbir servis çalışmazsa, süre bitip oyunu kaybetmemek için basit bir hamle seçer.
+
+Standart satranç ve özel pozisyon oyunlarını kabul eder. Bullet, blitz, rapid ve classical tempolarda oynar, aynı anda en fazla 2 oyun açar. Bunların hepsi ayarlardan değiştirilebilir.
+
+## 1. Lichess bot hesabı oluşturma
+
+1. Lichess'te **yeni ve hiç oyun oynanmamış** bir hesap açın (ör. `GHBot`).
+2. Bu hesapla giriş yapıp https://lichess.org/account/oauth/token/create adresinden token oluşturun. **`bot:play`** iznini işaretleyin. Token `lip_...` ile başlar.
+3. Hesabı BOT hesabına çevirin (**geri alınamaz**):
+   ```bash
+   pip install requests
+   LICHESS_TOKEN=lip_xxx python upgrade_to_bot.py
+   ```
+   `200 {"ok":true}` görmelisiniz. Alternatif:
+   `curl -X POST https://lichess.org/api/bot/account/upgrade -H "Authorization: Bearer lip_xxx"`
+
+## 2. kerit.cloud'a kurulum
+
+1. kerit.cloud'da yeni bir uygulama/servis oluşturun ve bu GitHub deposunu bağlayın.
+2. Derleme yöntemi olarak **Dockerfile** seçin (depo kökünde hazır).
+3. Ortam değişkenlerine (Environment Variables) en az şunu ekleyin:
+   - `LICHESS_TOKEN` = `lip_...`
+4. Platform bir port isterse `8080` verin. Bot bu portta basit bir sağlık kontrolü (`GHBot OK`) sunar. Platformun verdiği `PORT` değişkeni varsa onu kullanır.
+5. Deploy edin. Loglarda `GHBot calisiyor: GHBot` satırını görünce bot hazırdır.
+
+> Bot sürekli açık kalmalıdır. Plan "uyku" moduna geçiyorsa bot davetleri kaçırır. Uygulamayı web değil worker/arka plan servisi olarak çalıştırmak daha iyidir (Docker olmayan platformlar için `Procfile` de var).
+
+## 3. Yerelde çalıştırma
+
+```bash
+pip install -r requirements.txt
+export LICHESS_TOKEN=lip_xxx
+python -m ghbot.bot
+```
+
+## Ayarlar (ortam değişkenleri)
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `LICHESS_TOKEN` | **zorunlu** | Bot hesabının token'ı |
+| `ENGINE_DEPTH` | `18` | chess-api derinliği (ücretsiz en fazla 18) |
+| `ENGINE_THINK_MS` | `100` | chess-api düşünme süresi, ms (ücretsiz en fazla 100) |
+| `MAX_GAMES` | `2` | Aynı anda en fazla kaç oyun |
+| `ALLOWED_SPEEDS` | `bullet,blitz,rapid,classical` | Kabul edilen tempolar |
+| `ACCEPT_RATED` / `ACCEPT_CASUAL` | `true` | Puanlı / puansız davetler |
+| `ACCEPT_BOTS` | `true` | Diğer botlardan davet |
+| `USE_BOOK` | `true` | Açılış kitabı |
+| `GREETING` / `GOODBYE` | Türkçe mesaj | Oyun başı/sonu sohbet mesajı |
+| `PORT` | `8080` | Sağlık kontrolü portu |
+
+Örnek dosya: `.env.example`

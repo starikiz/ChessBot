@@ -1,0 +1,166 @@
+"""Hamle secimi.
+
+Sirasiyla denenir:
+  1. Lichess acilis veritabani (masters) - acilista hizli ve guclu hamleler
+  2. chess-api.com (Stockfish, ucretsiz)
+  3. Lichess bulut analizi (cloud-eval)
+  4. Basit yerel arama (son care; asla hamlesiz kalmamak icin)
+"""
+import logging
+import random
+
+import chess
+import requests
+
+from . import config
+
+log = logging.getLogger("ghbot.engine")
+
+_session = requests.Session()
+_session.headers["User-Agent"] = "GHBot (lichess bot)"
+
+
+def _legal(board: chess.Board, uci: str | None) -> chess.Move | None:
+    if not uci:
+        return None
+    try:
+        move = chess.Move.from_uci(uci)
+    except ValueError:
+        return None
+    return move if move in board.legal_moves else None
+
+
+def _from_book(board: chess.Board) -> chess.Move | None:
+    if not config.USE_BOOK or board.ply() > 16:
+        return None
+    try:
+        r = _session.get(
+            "https://explorer.lichess.ovh/masters",
+            params={"fen": board.fen(), "moves": 5, "topGames": 0},
+            headers={"Authorization": f"Bearer {config.LICHESS_TOKEN}"},
+            timeout=3,
+        )
+        r.raise_for_status()
+        moves = r.json().get("moves", [])
+    except Exception as e:  # noqa: BLE001
+        log.debug("Acilis kitabi hatasi: %s", e)
+        return None
+    moves = [m for m in moves if m["white"] + m["draws"] + m["black"] >= 50]
+    if not moves:
+        return None
+    # Oynanma sayisina gore agirlikli secim -> cesitlilik
+    weights = [m["white"] + m["draws"] + m["black"] for m in moves]
+    pick = random.choices(moves, weights=weights, k=1)[0]
+    return _legal(board, pick["uci"])
+
+
+def _from_chess_api(board: chess.Board, depth: int, think_ms: int) -> chess.Move | None:
+    payload = {"fen": board.fen(), "depth": depth, "maxThinkingTime": think_ms}
+    try:
+        r = _session.post(config.ENGINE_URL, json=payload, timeout=config.ENGINE_TIMEOUT)
+        r.raise_for_status()
+        data = r.json()
+    except Exception as e:  # noqa: BLE001
+        log.warning("chess-api.com hatasi: %s", e)
+        return None
+    if isinstance(data, list):  # birden fazla varyant istenirse liste donebilir
+        data = data[0] if data else {}
+    move = _legal(board, data.get("move") or data.get("lan"))
+    if move:
+        log.info("chess-api: %s (derinlik %s, eval %s)", move.uci(), data.get("depth"), data.get("eval"))
+    else:
+        log.warning("chess-api gecersiz yanit: %s", data)
+    return move
+
+
+def _from_cloud_eval(board: chess.Board) -> chess.Move | None:
+    try:
+        r = _session.get(
+            f"{config.LICHESS_URL}/api/cloud-eval",
+            params={"fen": board.fen(), "multiPv": 1},
+            headers={"Authorization": f"Bearer {config.LICHESS_TOKEN}"},
+            timeout=3,
+        )
+        if r.status_code != 200:
+            return None
+        pv = r.json()["pvs"][0]["moves"].split()
+        return _legal(board, pv[0])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# ---------------- Yerel yedek arama (cok basit) ----------------
+_VALUES = {chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330, chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
+
+
+def _evaluate(board: chess.Board) -> int:
+    if board.is_checkmate():
+        return -100000
+    if board.is_game_over():
+        return 0
+    score = 0
+    for piece_type, val in _VALUES.items():
+        score += val * (len(board.pieces(piece_type, board.turn)) - len(board.pieces(piece_type, not board.turn)))
+    return score
+
+
+def _negamax(board: chess.Board, depth: int, alpha: int, beta: int) -> int:
+    if depth == 0 or board.is_game_over():
+        return _evaluate(board)
+    best = -10**9
+    for move in sorted(board.legal_moves, key=board.is_capture, reverse=True):
+        board.push(move)
+        score = -_negamax(board, depth - 1, -beta, -alpha)
+        board.pop()
+        best = max(best, score)
+        alpha = max(alpha, score)
+        if alpha >= beta:
+            break
+    return best
+
+
+def _local(board: chess.Board) -> chess.Move:
+    best_move, best_score = None, -10**9
+    moves = list(board.legal_moves)
+    random.shuffle(moves)
+    for move in moves:
+        board.push(move)
+        score = -_negamax(board, 2, -10**9, 10**9)
+        board.pop()
+        if score > best_score:
+            best_move, best_score = move, score
+    log.warning("Yerel yedek motor kullanildi: %s", best_move)
+    return best_move
+
+
+def choose_move(board: chess.Board, my_time_ms: int | None = None) -> chess.Move:
+    """Verilen pozisyon icin en iyi hamleyi dondurur."""
+    legal = list(board.legal_moves)
+    if len(legal) == 1:
+        return legal[0]
+
+    low_time = my_time_ms is not None and my_time_ms < 15_000
+    very_low = my_time_ms is not None and my_time_ms < 4_000
+
+    if not very_low:
+        move = _from_book(board)
+        if move:
+            log.info("Acilis kitabi: %s", move.uci())
+            return move
+
+    depth = config.ENGINE_DEPTH
+    if very_low:
+        depth = min(depth, 10)
+    elif low_time:
+        depth = min(depth, 14)
+
+    move = _from_chess_api(board, depth, config.ENGINE_THINK_MS)
+    if move:
+        return move
+
+    move = _from_cloud_eval(board)
+    if move:
+        log.info("Lichess cloud-eval: %s", move.uci())
+        return move
+
+    return _local(board)
