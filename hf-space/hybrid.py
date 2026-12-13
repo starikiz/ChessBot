@@ -50,10 +50,26 @@ def _result(board, move, info, source, **extra):
 def choose(board: chess.Board, opts: Options, engine, maia) -> dict:
     total = opts.movetime_ms / 1000
     probs = maia.probs(board.fen(), opts.maia_elo, opts.opp_elo, opts.speed)
+    if probs:
+        probs = _drop_undo(board, probs)
 
     if opts.mode == "stockfish" or not probs:
         return _stockfish_first(board, opts, engine, probs, total)
     return _maia_first(board, opts, engine, probs, total)
+
+
+def _drop_undo(board: chess.Board, probs: dict) -> dict:
+    """Kendi son hamlemizi geri alan hamleyi (Nf3 sonrasi Ng1 gibi) Maia adaylarindan cikar.
+    Maia-2, beyaz sadece bir at oynamisken o ati geri goturmeyi yuksek olasilikla oneriyor;
+    tas alma ve sah hamleleri haric tutulur."""
+    if len(board.move_stack) < 2:
+        return probs
+    last = board.move_stack[-2]
+    undo = chess.Move(last.to_square, last.from_square)
+    if undo not in board.legal_moves or board.is_capture(undo) or board.gives_check(undo):
+        return probs
+    rest = {u: p for u, p in probs.items() if u != undo.uci()}
+    return rest or probs
 
 
 def _stockfish_first(board, opts, engine, probs, total):
