@@ -36,10 +36,13 @@ class Lichess:
     def get(self, path, **kw):
         return self.s.get(self.base + path, timeout=kw.pop("timeout", 15), **kw)
 
-    def post(self, path, **kw):
+    def post(self, path, retry_429=True, **kw):
+        """retry_429=False: 429 cevabi beklemeden dondurulur (cagiran kendisi geri cekilir)."""
         for attempt in range(3):
             try:
                 r = self.s.post(self.base + path, timeout=15, **kw)
+                if r.status_code == 429 and not retry_429:
+                    return r
                 if r.status_code == 429:
                     log.warning("Lichess hiz siniri (429), 60 sn bekleniyor")
                     time.sleep(60)

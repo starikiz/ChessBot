@@ -17,6 +17,7 @@ class Matchmaker(threading.Thread):
         self.last_challenged: dict[str, float] = {}   # bot id -> son davet zamani
         self.pending_until = 0.0                        # gonderilen davetin cevabi beklenirken
         self.pending_id: str | None = None              # cevap bekleyen davetin kimligi
+        self.backoff = 600                              # 429 sonrasi bekleme (her seferinde 2 kat, en fazla 1 saat)
         self.paused_until = 0.0                         # hiz siniri vb. durumda bekleme
 
     # Bot.run icindeki olay akisindan cagrilir
@@ -35,7 +36,7 @@ class Matchmaker(threading.Thread):
         cid, self.pending_id = self.pending_id, None
         if not cid:
             return
-        r = self.bot.api.post(f"/api/challenge/{cid}/cancel")
+        r = self.bot.api.post(f"/api/challenge/{cid}/cancel", retry_429=False)
         log.info("Cevapsiz davet iptal edildi: %s (%s)", cid, getattr(r, "status_code", "-"))
 
     def run(self):
@@ -119,7 +120,7 @@ class Matchmaker(threading.Thread):
         tid = target["id"]
         self.last_challenged[tid] = time.monotonic()
         rating = ((target.get("perfs") or {}).get(perf_name) or {}).get("rating")
-        r = self.bot.api.post(f"/api/challenge/{tid}", data={
+        r = self.bot.api.post(f"/api/challenge/{tid}", retry_429=False, data={
             "rated": "true" if config.AUTO_RATED else "false",
             "clock.limit": limit,
             "clock.increment": inc,
@@ -132,14 +133,17 @@ class Matchmaker(threading.Thread):
             log.info("Otomatik davet gonderildi: %s (%s %s), %s+%s", target.get("username", tid),
                      perf_name, rating, limit // 60, inc)
             self.pending_until = time.monotonic() + 30
+            self.backoff = 600
             try:
                 self.pending_id = (r.json().get("challenge") or r.json()).get("id")
             except (ValueError, AttributeError):
                 self.pending_id = None
             return "ok"
         if r.status_code == 429:
-            log.warning("Davet hiz siniri (429); 10 dk bekleniyor")
-            self.paused_until = time.monotonic() + 600
+            # Hemen tekrar denemek siniri uzatir; her 429'da bekleme 2 katina cikar
+            log.warning("Davet hiz siniri (429); %s dk bekleniyor", self.backoff // 60)
+            self.paused_until = time.monotonic() + self.backoff
+            self.backoff = min(self.backoff * 2, 3600)
             return "stop"
         text = r.text[:300]
         try:
