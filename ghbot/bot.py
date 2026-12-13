@@ -351,7 +351,7 @@ class Bot:
                         self.on_challenge(event["challenge"])
                     elif t == "gameStart":
                         if self.matchmaker:
-                            self.matchmaker.on_game_start()
+                            self.matchmaker.on_game_start(event.get("game"))
                         self.start_game(event["game"]["gameId"])
                     elif t == "challengeDeclined" and self.matchmaker:
                         self.matchmaker.on_declined(event.get("challenge") or {})

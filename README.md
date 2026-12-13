@@ -136,6 +136,8 @@ python -m ghbot.bot
 | `AUTO_MAX_ABOVE` / `AUTO_TARGET_BELOW` | `100` / `150` | Rakip en fazla bu kadar yüksek; tercih edilen rakip puanı = puanım − 150 |
 | `AUTO_TRIES_PER_TICK` | `2` | Bir turda en fazla kaç bota davet (rakibin günlük sınırı doluysa sıradaki) |
 | `AUTO_RETRY_WAIT` | `180` | Reddedilen ya da cevapsız davetten sonra bekleme (sn) |
+| `AUTO_FRIENDLY_CHANCE` | `70` | Davetlerin yüzde kaçı önce daha önce kabul etmiş (bizimle oynamış) botlara gider; kalanı diğer botlara |
+| `AUTO_FRIENDLY_COOLDOWN` | `21600` | Reddeden/cevapsız bırakan dost bot bu kadar süre (sn) öne alınmaz |
 | `AUTO_SLOW_CHANCE` | `20` | Davetlerin yüzde kaçı yavaş tempo |
 | `AUTO_SLOW_LIMIT` / `AUTO_SLOW_INC` | `600` / `5` | Yavaş tempo (saniye) |
 | `BOT_RATED_THINK_MS` / `BOT_RATED_SLOW_THINK_MS` | `8000` / `15000` | Puanlı bot maçlarında hamle başına en fazla düşünme (hızlı / yavaş tempo) |

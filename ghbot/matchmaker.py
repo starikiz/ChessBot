@@ -19,6 +19,10 @@ class Matchmaker(threading.Thread):
         self.pending_id: str | None = None              # cevap bekleyen davetin kimligi
         self.backoff = 600                              # 429 sonrasi bekleme (her seferinde 2 kat, en fazla 1 saat)
         self.paused_until = 0.0                         # hiz siniri vb. durumda bekleme
+        self.pending_target: str | None = None          # cevap beklenen botun id'si
+        self.friendly: set[str] = set()                 # davetimizi kabul etmis / bizimle oynamis botlar
+        self.friendly_at = -1e9                         # oyun gecmisinin son okunmasi
+        self.cold_until: dict[str, float] = {}          # reddeden/cevap vermeyen dost bot bir sure one alinmaz
 
     # Bot.run icindeki olay akisindan cagrilir
     def on_declined(self, challenge: dict) -> None:
@@ -26,11 +30,24 @@ class Matchmaker(threading.Thread):
         log.info("Otomatik davet reddedildi: %s (%s)", dest, challenge.get("declineReason", "-"))
         self.pending_until = 0.0
         self.pending_id = None
+        self.pending_target = None
+        if dest:
+            self.cool(dest)
         self.rest()
 
-    def on_game_start(self) -> None:
+    def on_game_start(self, game: dict | None = None) -> None:
         self.pending_until = 0.0
         self.pending_id = None
+        self.pending_target = None
+        opp = (game or {}).get("opponent") or {}
+        if opp.get("id"):
+            self.friendly.add(opp["id"])
+            self.cold_until.pop(opp["id"], None)
+
+    def cool(self, bot_id: str) -> None:
+        """Dost bot davetimizi reddetti / cevapsiz birakti: bir sure onceligini kaybeder."""
+        if bot_id in self.friendly:
+            self.cold_until[bot_id] = time.monotonic() + config.AUTO_FRIENDLY_COOLDOWN
 
     def rest(self) -> None:
         """Reddedilen / cevapsiz davetten sonra bir sonraki davet icin bekleme."""
@@ -43,6 +60,45 @@ class Matchmaker(threading.Thread):
             return
         r = self.bot.api.post(f"/api/challenge/{cid}/cancel", retry_429=False)
         log.info("Cevapsiz davet iptal edildi: %s (%s)", cid, getattr(r, "status_code", "-"))
+        if self.pending_target:
+            self.cool(self.pending_target)
+            self.pending_target = None
+
+    def refresh_friendly(self) -> None:
+        """Son oyunlardaki bot rakipler davet kabul ediyor demektir; saatte bir guncellenir."""
+        if time.monotonic() - self.friendly_at < 3600:
+            return
+        self.friendly_at = time.monotonic()
+        try:
+            r = self.bot.api.get(f"/api/games/user/{self.bot.my_id}",
+                                 params={"max": 200, "moves": "false"},
+                                 headers={"Accept": "application/x-ndjson"}, timeout=30)
+            r.raise_for_status()
+        except Exception as e:  # noqa: BLE001
+            log.warning("Oyun gecmisi alinamadi: %s", e)
+            return
+        for line in r.text.splitlines():
+            if not line.strip():
+                continue
+            for side in json.loads(line).get("players", {}).values():
+                user = side.get("user") or {}
+                if user.get("title") == "BOT" and user.get("id") != self.bot.my_id:
+                    self.friendly.add(user["id"])
+
+    def order(self, candidates: list[dict]) -> list[dict]:
+        """Deneme sirasi: AUTO_FRIENDLY_CHANCE ihtimalle once kabul eden (dost) bot,
+        aksi halde yakin puanli diger botlardan rastgele biri; sonra digerleri karisik."""
+        now = time.monotonic()
+        friends = [b for b in candidates
+                   if b["id"] in self.friendly and self.cold_until.get(b["id"], 0) < now][:5]
+        others = [b for b in candidates if b not in friends][:10]
+        random.shuffle(friends)
+        random.shuffle(others)
+        out = []
+        while friends or others:
+            use_friend = friends and (not others or random.randrange(100) < config.AUTO_FRIENDLY_CHANCE)
+            out.append((friends if use_friend else others).pop(0))
+        return out
 
     def run(self):
         log.info("Otomatik bot eslestirme acik: %s+%s (%%%s ihtimalle %s+%s), %s",
@@ -69,6 +125,7 @@ class Matchmaker(threading.Thread):
             self.cancel_pending()
             self.rest()
             return
+        self.refresh_friendly()
 
         fast = (config.AUTO_CLOCK_LIMIT, config.AUTO_CLOCK_INC, config.AUTO_PERF)
         slow = (config.AUTO_SLOW_LIMIT, config.AUTO_SLOW_INC, config.AUTO_SLOW_PERF)
@@ -81,8 +138,7 @@ class Matchmaker(threading.Thread):
             spread = config.AUTO_RATING_RANGE * (2 if provisional else 1)
             candidates = self.pick_bots(bots, my_rating, spread, perf_name)
             if candidates:
-                pool = candidates[:10]
-                random.shuffle(pool)
+                pool = self.order(candidates)
                 for target in pool[:config.AUTO_TRIES_PER_TICK]:  # rakibin gunluk siniri doluysa siradaki
                     if self.challenge(target, limit, inc, perf_name) != "skip":
                         return
@@ -139,8 +195,9 @@ class Matchmaker(threading.Thread):
         if r is None:
             return "stop"
         if r.status_code == 200:
-            log.info("Otomatik davet gonderildi: %s (%s %s), %s+%s", target.get("username", tid),
-                     perf_name, rating, limit // 60, inc)
+            log.info("Otomatik davet gonderildi: %s (%s %s), %s+%s%s", target.get("username", tid),
+                     perf_name, rating, limit // 60, inc, " [dost]" if tid in self.friendly else "")
+            self.pending_target = tid
             self.pending_until = time.monotonic() + 30
             self.backoff = 600
             try:
