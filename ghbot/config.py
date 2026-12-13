@@ -59,6 +59,8 @@ AUTO_PERF = os.getenv("AUTO_PERF", "blitz")          # puan karsilastirmasi icin
 AUTO_RATING_RANGE = _int("AUTO_RATING_RANGE", 300)   # +- puan farki (puanim gecici ise 2 kati)
 AUTO_INTERVAL = _int("AUTO_INTERVAL", 60)            # kac saniyede bir kontrol
 AUTO_SAME_BOT_COOLDOWN = _int("AUTO_SAME_BOT_COOLDOWN", 3600)  # ayni bota tekrar davet araligi
+AUTO_TRIES_PER_TICK = _int("AUTO_TRIES_PER_TICK", 2)  # bir turda en fazla kac bota davet
+AUTO_RETRY_WAIT = _int("AUTO_RETRY_WAIT", 180)       # reddedilen/cevapsiz davetten sonra bekleme (sn)
 # Rakip secimi: biraz daha zayif botlar tercih edilir
 AUTO_TARGET_BELOW = _int("AUTO_TARGET_BELOW", 150)   # hedef rakip puani = benim puanim - 150
 AUTO_MAX_ABOVE = _int("AUTO_MAX_ABOVE", 100)         # benden en fazla 100 puan yuksek bot
