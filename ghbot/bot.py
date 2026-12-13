@@ -297,11 +297,29 @@ class Bot:
         with self.lock:
             self.games.pop(gid, None)
 
+    def prune_games(self) -> None:
+        """Lichess'te artik oynanmayan ama listede kalan (akisi takilmis) oyunlari temizler."""
+        with self.lock:
+            old = [gid for gid, g in self.games.items()
+                   if time.monotonic() - getattr(g, "started_at", 0) > 120]
+        if not old:
+            return
+        try:
+            playing = {g.get("gameId") for g in self.api.get("/api/account/playing").json().get("nowPlaying", [])}
+        except Exception as e:  # noqa: BLE001
+            log.debug("Oynanan oyunlar alinamadi: %s", e)
+            return
+        for gid in old:
+            if gid not in playing:
+                log.warning("[%s] Lichess'te bitmis ama listede kalmis; temizlendi", gid)
+                self.game_ended(gid)
+
     def start_game(self, gid):
         with self.lock:
             if gid in self.games:
                 return
             g = Game(self.api, gid, self.my_id, self.game_ended)
+            g.started_at = time.monotonic()
             self.games[gid] = g
         g.start()
 
@@ -353,6 +371,11 @@ class Bot:
                         if self.matchmaker:
                             self.matchmaker.on_game_start(event.get("game"))
                         self.start_game(event["game"]["gameId"])
+                    elif t == "gameFinish":
+                        # Oyun akisi takili kalsa bile oyunu listeden dusur (eslestirme beklemesin)
+                        gid = (event.get("game") or {}).get("gameId")
+                        if gid:
+                            self.game_ended(gid)
                     elif t == "challengeDeclined" and self.matchmaker:
                         self.matchmaker.on_declined(event.get("challenge") or {})
             except Exception as e:  # noqa: BLE001

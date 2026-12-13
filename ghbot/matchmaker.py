@@ -118,6 +118,10 @@ class Matchmaker(threading.Thread):
             return
         with self.bot.lock:
             busy = bool(self.bot.games)
+        if busy:
+            self.bot.prune_games()
+            with self.bot.lock:
+                busy = bool(self.bot.games)
         if busy:  # oyun varken yeni davet yok; insanlara yer kalsin
             self.pending_id = None
             return
