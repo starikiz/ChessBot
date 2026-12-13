@@ -81,6 +81,10 @@ THRESHOLD_HIGH_CP = _int("THRESHOLD_HIGH_CP", 200)   # yuksek esik: 2 piyon
 THRESHOLD_MID_CP = _int("THRESHOLD_MID_CP", 100)     # 1 piyon
 THRESHOLD_STOCKFISH_CP = _int("THRESHOLD_STOCKFISH_CP", 30)  # Stockfish ana mod: 0.3 piyon
 
+# Gambit repertuvari (puanli bot maclari haric)
+USE_GAMBITS = _bool("USE_GAMBITS", True)
+GAMBIT_CHANCE = _int("GAMBIT_CHANCE", 50)   # oyunlarin yuzde kacinda
+
 # Rakibe ozel guclenme (insanlara karsi Maia modunda)
 USE_LEARNING = _bool("USE_LEARNING", True)
 LEARN_LOSS_BONUS = _int("LEARN_LOSS_BONUS", 50)   # kayip basina Maia +50

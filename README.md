@@ -32,6 +32,15 @@ Hugging Face servisi Stockfish'in yanında **Maia-2**'yi de çalıştırır. Mai
 
 Maia modunda açılış kitabı kullanılmaz (Maia açılışları zaten insan gibi oynar). Oyun sonu tabloları her modda kullanılır. Maia-2'nin en üst seviyesi "2000 ve üstü" tek grup olduğu için 2200 bu grubu kullanır.
 
+### Gambitler
+
+İnsanlara ve puansız bot maçlarında her oyunun başında **%50 ihtimalle** gambit repertuvarı açılır (puanlı bot maçlarında kapalı). İlk 12 hamlede pozisyon kitapta varsa gambit hamlesi oynanır, sonra normal Maia + Stockfish oyunu devam eder. Sunucu içi Stockfish, kitaptaki hamle en iyiden 2 piyondan fazla kaybettiriyorsa kitaptan çıkar.
+
+- **Beyaz:** Kral Gambiti, Evans Gambiti, Danimarka Gambiti, Smith-Morra Gambiti
+- **Siyah:** Albin Karşı Gambiti, Budapeşte Gambiti, Benko Gambiti; Kral Gambiti'ne karşı kabul (2...exf4 3.Nf3 g5) ya da Falkbeer (2...d5)
+
+Kitap: `ghbot/gambits.py`. Ayarlar: `USE_GAMBITS` (`true`), `GAMBIT_CHANCE` (`50`).
+
 ### Rakibe özel yavaş yavaş güçlenme
 
 İnsanlara karşı (Maia modunda, rakip ≤ 2000) bot, o kişiyle Lichess'te daha önce oynadığı

@@ -12,7 +12,7 @@
 """
 from dataclasses import dataclass
 
-from . import config
+from . import config, gambits
 
 
 @dataclass
@@ -24,6 +24,7 @@ class Style:
     speed: str
     reason: str
     max_think: float | None = None   # saniye; None = normal dusunme suresi
+    gambit: bool = False              # bu oyunda gambit repertuvari (gambits.py)
 
     @property
     def use_book(self) -> bool:
@@ -32,7 +33,16 @@ class Style:
 
 
 def pick_style(opponent: dict, rated: bool, speed: str, bonus: int = 0, bonus_note: str = "") -> Style:
-    """bonus: bu insana karsi gecmis kayiplardan gelen ek Maia puani (learning.py)."""
+    """bonus: bu insana karsi gecmis kayiplardan gelen ek Maia puani (learning.py).
+    Gambit repertuvari puanli bot maclari disinda %GAMBIT_CHANCE ihtimalle acilir."""
+    style = _pick(opponent, rated, speed, bonus, bonus_note)
+    if not (opponent.get("title") == "BOT" and rated) and gambits.wants_gambit():
+        style.gambit = True
+        style.reason += ", gambit"
+    return style
+
+
+def _pick(opponent: dict, rated: bool, speed: str, bonus: int, bonus_note: str) -> Style:
     is_bot = opponent.get("title") == "BOT"
     rating = opponent.get("rating") or 1500
     top = config.MAIA_TOP_ELO

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import chess
 import requests
 
-from . import config, local_stockfish
+from . import config, gambits, local_stockfish
 
 
 @dataclass
@@ -299,6 +299,11 @@ def choose_move(board: chess.Board, my_time_ms: int | None = None, inc_ms: int |
 
     low_time = my_time_ms is not None and my_time_ms < 15_000
     very_low = my_time_ms is not None and my_time_ms < 4_000
+
+    if not very_low and getattr(style, "gambit", False):
+        move = gambits.choose(board, my_time_ms)
+        if move:
+            return MoveResult(move)
 
     if not very_low and (style is None or style.use_book):
         move = _from_book(board)

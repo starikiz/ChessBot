@@ -112,3 +112,24 @@ def analyse(board: chess.Board, my_time_ms: int | None, inc_ms: int | None = Non
     if white.is_mate():
         return result.move, None, white.mate()
     return result.move, white.score() / 100, None
+
+
+def compare(board: chess.Board, move: chess.Move, seconds: float = 0.4):
+    """(en iyi hamlenin puani, verilen hamlenin puani) - sira gelen taraf icin cp. Olmazsa None."""
+    if not config.USE_LOCAL_STOCKFISH:
+        return None
+    with _lock:
+        engine = _get_engine()
+        if engine is None:
+            return None
+        try:
+            limit = chess.engine.Limit(time=seconds)
+            best = engine.analyse(board, limit)["score"].pov(board.turn).score(mate_score=10000)
+            played = engine.analyse(board, limit, root_moves=[move])["score"].pov(board.turn).score(mate_score=10000)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Stockfish karsilastirma hatasi: %s", e)
+            _restart()
+            return None
+    if best is None or played is None:
+        return None
+    return best, played
