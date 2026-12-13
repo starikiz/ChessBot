@@ -88,6 +88,8 @@ THRESHOLD_STOCKFISH_CP = _int("THRESHOLD_STOCKFISH_CP", 30)  # Stockfish ana mod
 # Gambit repertuvari (puanli bot maclari haric)
 USE_GAMBITS = _bool("USE_GAMBITS", True)
 GAMBIT_CHANCE = _int("GAMBIT_CHANCE", 50)   # oyunlarin yuzde kacinda
+# Bu kullanicilara karsi (virgulle ayrilmis Lichess id) gambit her zaman acik
+GAMBIT_ALWAYS_VS = {u.strip().lower() for u in os.getenv("GAMBIT_ALWAYS_VS", "").split(",") if u.strip()}
 
 # Rakibe ozel guclenme (insanlara karsi Maia modunda)
 USE_LEARNING = _bool("USE_LEARNING", True)

@@ -39,7 +39,7 @@ Maia modunda açılış kitabı kullanılmaz (Maia açılışları zaten insan g
 - **Beyaz:** Kral Gambiti, Evans Gambiti, Danimarka Gambiti, Smith-Morra Gambiti
 - **Siyah:** Albin Karşı Gambiti, Budapeşte Gambiti, Benko Gambiti; Kral Gambiti'ne karşı kabul (2...exf4 3.Nf3 g5) ya da Falkbeer (2...d5)
 
-Kitap: `ghbot/gambits.py`. Ayarlar: `USE_GAMBITS` (`true`), `GAMBIT_CHANCE` (`50`).
+Kitap: `ghbot/gambits.py`. Ayarlar: `USE_GAMBITS` (`true`), `GAMBIT_CHANCE` (`50`), `GAMBIT_ALWAYS_VS` (virgülle ayrılmış Lichess kullanıcıları; bunlara karşı gambit her zaman açık, puanlı bot maçlarında bile).
 
 ### Rakibe özel yavaş yavaş güçlenme
 

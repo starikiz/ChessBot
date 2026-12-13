@@ -36,7 +36,8 @@ def pick_style(opponent: dict, rated: bool, speed: str, bonus: int = 0, bonus_no
     """bonus: bu insana karsi gecmis kayiplardan gelen ek Maia puani (learning.py).
     Gambit repertuvari puanli bot maclari disinda %GAMBIT_CHANCE ihtimalle acilir."""
     style = _pick(opponent, rated, speed, bonus, bonus_note)
-    if not (opponent.get("title") == "BOT" and rated) and gambits.wants_gambit():
+    always = (opponent.get("id") or "").lower() in config.GAMBIT_ALWAYS_VS
+    if always or (not (opponent.get("title") == "BOT" and rated) and gambits.wants_gambit()):
         style.gambit = True
         style.reason += ", gambit"
     return style
