@@ -129,6 +129,7 @@ python -m ghbot.bot
 | `LEARN_LOSS_BONUS` / `LEARN_DRAW_BONUS` / `LEARN_MAX_BONUS` | `50` / `25` / `300` | Kayıp, beraberlik başına artış ve üst sınır |
 | `HUMAN_STRONG_ABOVE` / `HUMAN_STOCKFISH_ABOVE` | `2000` / `2800` | İnsan puan sınırları |
 | `THRESHOLD_HIGH_CP` / `THRESHOLD_MID_CP` / `THRESHOLD_STOCKFISH_CP` | `200` / `100` / `30` | Hata eşikleri (santipiyon) |
+| `THRESHOLD_HUMAN_SF_CP` | `50` | 2800 üstü insanlara karşı Stockfish modunda eşik (bot maçlarından biraz daha insansı) |
 | `AUTO_CHALLENGE` | `true` | Boştayken botlara otomatik davet |
 | `AUTO_CLOCK_LIMIT` / `AUTO_CLOCK_INC` | `180` / `2` | Otomatik maç temposu (saniye) |
 | `AUTO_RATED` | `true` | Otomatik maçlar puanlı |

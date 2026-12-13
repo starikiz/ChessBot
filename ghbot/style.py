@@ -55,7 +55,7 @@ def _pick(opponent: dict, rated: bool, speed: str, bonus: int, bonus_note: str) 
     if is_bot:
         return Style("maia", top, rating, config.THRESHOLD_HIGH_CP, speed, "bot, puansiz")
     if rating > config.HUMAN_STOCKFISH_ABOVE:
-        return Style("stockfish", top, rating, config.THRESHOLD_STOCKFISH_CP, speed,
+        return Style("stockfish", top, rating, config.THRESHOLD_HUMAN_SF_CP, speed,
                      f"insan {rating} > {config.HUMAN_STOCKFISH_ABOVE}")
     if rating > config.HUMAN_STRONG_ABOVE:
         return Style("maia", top, rating, config.THRESHOLD_MID_CP, speed,

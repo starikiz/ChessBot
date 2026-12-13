@@ -84,6 +84,7 @@ HUMAN_STOCKFISH_ABOVE = _int("HUMAN_STOCKFISH_ABOVE", 2800)
 THRESHOLD_HIGH_CP = _int("THRESHOLD_HIGH_CP", 200)   # yuksek esik: 2 piyon
 THRESHOLD_MID_CP = _int("THRESHOLD_MID_CP", 100)     # 1 piyon
 THRESHOLD_STOCKFISH_CP = _int("THRESHOLD_STOCKFISH_CP", 30)  # Stockfish ana mod: 0.3 piyon
+THRESHOLD_HUMAN_SF_CP = _int("THRESHOLD_HUMAN_SF_CP", 50)    # >2800 insana Stockfish modu: 0.5 piyon (biraz daha insansi)
 
 # Gambit repertuvari (puanli bot maclari haric)
 USE_GAMBITS = _bool("USE_GAMBITS", True)
