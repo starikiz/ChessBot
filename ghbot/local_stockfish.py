@@ -46,6 +46,14 @@ def _get_engine() -> chess.engine.SimpleEngine | None:
     return _engine
 
 
+def warm_up() -> None:
+    """Motoru onceden baslatir; sure azken ilk acilisi (~8 sn) beklemek oyunu kaybettirir."""
+    if not config.USE_LOCAL_STOCKFISH:
+        return
+    with _lock:
+        _get_engine()
+
+
 def _restart() -> None:
     global _engine
     try:

@@ -10,6 +10,7 @@ import chess
 import requests
 
 from . import config
+from . import local_stockfish
 from .engine import choose_move
 from . import messages
 from .style import pick_style
@@ -440,6 +441,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     start_health_server()
     start_keepalive()
+    threading.Thread(target=local_stockfish.warm_up, daemon=True, name="sf-warmup").start()
     Bot().run()
 
 
