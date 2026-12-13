@@ -19,8 +19,6 @@ class Matchmaker(threading.Thread):
         self.pending_id: str | None = None              # cevap bekleyen davetin kimligi
         self.backoff = 600                              # 429 sonrasi bekleme (her seferinde 2 kat, en fazla 1 saat)
         self.paused_until = 0.0                         # hiz siniri vb. durumda bekleme
-        self.friendly: set[str] = set()                 # bizimle daha once oynamis botlar (once bunlar)
-        self.friendly_at = -1e9                         # friendly listesinin son yenilenmesi
 
     # Bot.run icindeki olay akisindan cagrilir
     def on_declined(self, challenge: dict) -> None:
@@ -28,40 +26,15 @@ class Matchmaker(threading.Thread):
         log.info("Otomatik davet reddedildi: %s (%s)", dest, challenge.get("declineReason", "-"))
         self.pending_until = 0.0
         self.pending_id = None
-        self.friendly.discard(dest)
         self.rest()
 
-    def on_game_start(self, game: dict | None = None) -> None:
+    def on_game_start(self) -> None:
         self.pending_until = 0.0
         self.pending_id = None
-        opp = ((game or {}).get("opponent") or {}).get("id")
-        if opp:
-            self.friendly.add(opp)
 
     def rest(self) -> None:
         """Reddedilen / cevapsiz davetten sonra bir sonraki davet icin bekleme."""
         self.paused_until = max(self.paused_until, time.monotonic() + config.AUTO_RETRY_WAIT)
-
-    def refresh_friendly(self) -> None:
-        """Son oyunlardaki bot rakipler: bunlar davet kabul ediyor, once onlar denenir."""
-        if time.monotonic() - self.friendly_at < 3600:
-            return
-        self.friendly_at = time.monotonic()
-        try:
-            r = self.bot.api.get(f"/api/games/user/{self.bot.my_id}",
-                                 params={"max": 100, "moves": "false"},
-                                 headers={"Accept": "application/x-ndjson"}, timeout=30)
-            r.raise_for_status()
-        except Exception as e:  # noqa: BLE001
-            log.warning("Oyun gecmisi alinamadi: %s", e)
-            return
-        for line in r.text.splitlines():
-            if not line.strip():
-                continue
-            for side in json.loads(line).get("players", {}).values():
-                user = side.get("user") or {}
-                if user.get("title") == "BOT" and user.get("id") != self.bot.my_id:
-                    self.friendly.add(user["id"])
 
     def cancel_pending(self) -> None:
         """Cevapsiz kalan davet iptal edilir; yoksa gec kabul edilip ikinci bir mac baslatabilir."""
@@ -96,7 +69,6 @@ class Matchmaker(threading.Thread):
             self.cancel_pending()
             self.rest()
             return
-        self.refresh_friendly()
 
         fast = (config.AUTO_CLOCK_LIMIT, config.AUTO_CLOCK_INC, config.AUTO_PERF)
         slow = (config.AUTO_SLOW_LIMIT, config.AUTO_SLOW_INC, config.AUTO_SLOW_PERF)
@@ -111,8 +83,6 @@ class Matchmaker(threading.Thread):
             if candidates:
                 pool = candidates[:10]
                 random.shuffle(pool)
-                # Daha once bizimle oynamis botlar once (davet kabul ediyorlar)
-                pool.sort(key=lambda b: b["id"] not in self.friendly)
                 for target in pool[:config.AUTO_TRIES_PER_TICK]:  # rakibin gunluk siniri doluysa siradaki
                     if self.challenge(target, limit, inc, perf_name) != "skip":
                         return
